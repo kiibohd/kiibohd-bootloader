@@ -48,6 +48,9 @@ jobs:
           - binary: sam4sd32c-flash
             manifest: boards/sam4sd32c-smoke/Cargo.toml
             flags: '--features usb-dfu'
+          - binary: kira-sam4s8b-dfu
+            manifest: boards/kira-sam4s8b/Cargo.toml
+            flags: ''
     env:
       DEFMT_LOG: 'off'
     steps:

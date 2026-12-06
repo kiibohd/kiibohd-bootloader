@@ -532,4 +532,25 @@ mod tests {
             Err(update::BootError::Image(Error::Digest))
         );
     }
+
+    #[test]
+    fn kira_fixture_passes_only_the_matching_board_and_public_key() {
+        mod kira {
+            include!("../boards/kira-sam4s8b/src/fixture.rs");
+        }
+        let key = kira::PUBLIC_KEY[1..].try_into().unwrap();
+        let manifest = Manifest::authenticate(&kira::MANIFEST, key, &BOARD_LAYOUT, 0).unwrap();
+        let mut image = manifest.verifier();
+        image.update(&kira::IMAGE).unwrap();
+        assert!(image.finish(&BOARD_LAYOUT).is_ok());
+
+        let wrong_board = Layout {
+            target: 0x4433_3243,
+            ..BOARD_LAYOUT
+        };
+        assert_eq!(
+            Manifest::authenticate(&kira::MANIFEST, key, &wrong_board, 0).unwrap_err(),
+            Error::Target
+        );
+    }
 }

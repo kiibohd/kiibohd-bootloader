@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check signed and tampered downloads on the SAM4SD32C SRAM diagnostic."""
+"""Check signed and tampered downloads on a SAM4S SRAM diagnostic."""
 
 import argparse
 from pathlib import Path
@@ -25,10 +25,15 @@ def main():
     try:
         identity = tuple((device / name).read_text().strip()
                          for name in ("idVendor", "idProduct", "product"))
-        if identity != ("308f", "0012", "SAM4SD32C SRAM DFU diagnostic"):
-            raise ValueError("the selected device is not the SRAM diagnostic")
+        fixtures = {
+            "SAM4SD32C SRAM DFU diagnostic": "sam4sd32c-smoke",
+            "Kira SRAM DFU diagnostic": "kira-sam4s8b",
+        }
+        board = fixtures.get(identity[2])
+        if identity[:2] != ("308f", "0012") or board is None:
+            raise ValueError("the selected device is not a SAM4S SRAM diagnostic")
         root = Path(__file__).resolve().parent.parent
-        fixture = (root / "boards/sam4sd32c-smoke/src/fixture.rs").read_text()
+        fixture = (root / "boards" / board / "src/fixture.rs").read_text()
         valid = fixture_bytes(fixture, "MANIFEST") + fixture_bytes(fixture, "IMAGE")
         tampered = valid[:-1] + bytes([valid[-1] ^ 1])
 

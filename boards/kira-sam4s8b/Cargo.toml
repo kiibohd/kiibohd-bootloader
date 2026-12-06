@@ -1,0 +1,18 @@
+[package]
+name = "kira-sam4s8b-dfu"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+atsam4-hal = { version = "0.3.1", default-features = false, features = ["atsam4s8b", "usb"] }
+cortex-m-rt = { version = "0.7", features = ["set-vtor"] }
+defmt = "0.3"
+kiibohd-bootloader = { path = "../..", default-features = false, features = ["compact-p256"] }
+panic-halt = "1"
+paste = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "z"
