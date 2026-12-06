@@ -91,8 +91,9 @@ Build the optional `kira-sam4s8b-install` SRAM diagnostic and load it with
 the same debugger procedure as the USB diagnostic. This test checks that
 `0x00478000–0x0047afff` is entirely erased before touching it. It rejects a
 changed bundle, installs the matching test bundle and journal records,
-verifies the resulting boot vectors, then erases and verifies all three
-scratch units. The factory bootloader, application start, and reserved
+verifies the resulting boot vectors, and transfers control to the signed
+scratch fixture. The fixture reports the MSP it observed to the SRAM
+harness, which verifies MSP and VTOR and erases all three scratch units. The factory bootloader, application start, and reserved
 tail configuration pages stay outside the write range.
 
 ```sh
@@ -108,16 +109,16 @@ continue
 x/wx &KIRA_INSTALL_RESULT
 ```
 
-Result `0x4b424c03` means install, verification and scratch cleanup passed.
+Result `0x4b424c04` means install, verification, execution from the
+scratch fixture, and cleanup passed.
 The signature checks can take about a minute at the reset clock. If the
 debug server does not report the SRAM breakpoint, interrupt the session
 and inspect the result word after execution reaches `kira_install_done`.
 Result `1` means the scratch region was occupied and was left untouched.
 Result `2` indicates a failed tamper check. Result `3` means install or
 verification failed but cleanup passed. Result `4` means cleanup could not
-be verified. If debugging an interruption, inspect the scratch contents
-before retrying. The diagnostic checks boot eligibility without executing
-the fixture.
+be verified. Result `5` means the handoff cookie, MSP, or VTOR did not match.
+If debugging an interruption, inspect the scratch contents before retrying.
 
 ### Persistent programming with SWD
 

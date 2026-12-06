@@ -9,6 +9,8 @@ use kiibohd_bootloader::{
 };
 use panic_halt as _;
 
+#[path = "../../sam4s/handoff.rs"]
+mod handoff;
 mod install_fixture;
 
 const BANK: usize = 0x0040_0000;
@@ -225,16 +227,36 @@ fn run() -> u32 {
         &mut flash,
     );
     let boot = update::verify_boot(&mut Journal::new(Metadata), key, &LAYOUT, &mut flash);
-    let verified = install.is_ok() && install.ok() == boot.ok();
+    if let (Ok(installed), Ok(verified)) = (install, boot)
+        && installed == verified
+    {
+        // The signed fixture executes from the scratch flash and calls the
+        // SRAM continuation with its cookie and the MSP it actually observed.
+        unsafe { handoff::jump(TEST_IMAGE as u32, verified, fixture_return) };
+    }
+    cleanup(3)
+}
+
+extern "C" fn fixture_return(cookie: u32, stack: u32) -> ! {
+    let vtor = 0xe000_ed08 as *mut u32;
+    let actual_vtor = unsafe { read_volatile(vtor) };
+    unsafe { write_volatile(vtor, 0x2000_0000) };
+    cortex_m::asm::dsb();
+    cortex_m::asm::isb();
+    let result = if cookie == 0x42 && stack == 0x2001_f000 && actual_vtor == TEST_IMAGE as u32 {
+        0x4b42_4c04
+    } else {
+        5
+    };
+    finish(cleanup(result))
+}
+
+fn cleanup(result: u32) -> u32 {
     let cleaned = (TEST_IMAGE..END)
         .step_by(UNIT)
         .all(|address| erase_unit(address).is_ok())
         && erased(TEST_IMAGE, END - TEST_IMAGE);
-    match (verified, cleaned) {
-        (true, true) => 0x4b42_4c03,
-        (false, true) => 3,
-        _ => 4,
-    }
+    if cleaned { result } else { 4 }
 }
 
 #[cortex_m_rt::entry]
@@ -242,7 +264,10 @@ fn main() -> ! {
     let _peripherals = atsam4_hal::pac::Peripherals::take().unwrap();
     // SRAM diagnostic only. The debugger resets the target afterward.
     unsafe { write_volatile(0x400e_1454 as *mut u32, 1 << 15) };
-    let result = run();
+    finish(run())
+}
+
+fn finish(result: u32) -> ! {
     unsafe { write_volatile(addr_of_mut!(KIRA_INSTALL_RESULT), result) };
     kira_install_done()
 }

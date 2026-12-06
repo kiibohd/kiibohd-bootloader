@@ -19,7 +19,7 @@ below lists the keyboard targets for this Rust bootloader project.
 
 | Keyboard | Original C application | Original C bootloader | Rust status |
 | --- | --- | --- | --- |
-| Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed SRAM DFU and scratch-flash installation diagnostics. Production install and boot handoff pending. |
+| Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed SRAM DFU and scratch-flash install and handoff diagnostics. Production USB-to-flash installation remains pending. |
 | K-Type (MK20DX256VLH7) | [K-Type build](https://github.com/kiibohd/controller/blob/master/Keyboards/k-type.bash) | [K-Type bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/ktype.bash) | MK20 USB, flash, and hardware qualification pending. |
 | Infinity 60% and Infinity 60% LED (MK20DX128VLF5) | [Infinity build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity.bash), [Infinity LED build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity_led.bash) | [Infinity bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity.bash), [Infinity LED bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity_led.bash) | MK20 USB, flash, and hardware qualification pending. Check the legacy boot region for the exact variant. |
 
