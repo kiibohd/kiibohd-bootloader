@@ -93,8 +93,9 @@ the same debugger procedure as the USB diagnostic. This test checks that
 changed bundle, installs the matching test bundle and journal records,
 verifies the resulting boot vectors, and transfers control to the signed
 scratch fixture. The fixture reports the MSP it observed to the SRAM
-harness, which verifies MSP and VTOR and erases all three scratch units. The factory bootloader, application start, and reserved
-tail configuration pages stay outside the write range.
+harness, which verifies MSP and VTOR and erases all three scratch units.
+The factory bootloader, application start, and reserved tail configuration
+pages stay outside the write range.
 
 ```sh
 DEFMT_LOG=off cargo build --locked --release --target thumbv7em-none-eabi \
@@ -119,6 +120,31 @@ Result `2` indicates a failed tamper check. Result `3` means install or
 verification failed but cleanup passed. Result `4` means cleanup could not
 be verified. Result `5` means the handoff cookie, MSP, or VTOR did not match.
 If debugging an interruption, inspect the scratch contents before retrying.
+
+### Kira USB DFU scratch-flash test
+
+Build the USB diagnostic with the scratch installer enabled:
+
+```sh
+DEFMT_LOG=off cargo build --locked --release --target thumbv7em-none-eabi \
+  --manifest-path boards/kira-sam4s8b/Cargo.toml --features usb-install-smoke \
+  --bin kira-sam4s8b-dfu
+```
+
+Use the same SRAM loading procedure and Kira MSP as above. This variant
+enumerates as `Kira scratch install DFU diagnostic`. Run
+`python3 tools/qualify-sam4s-dfu.py 3-1` with the board's USB port. The
+test sends a signed fixture, a copy with a changed payload, and the
+signed fixture again. For an accepted transfer, Kira stages the complete
+payload, checks it, programs the scratch image and journal, verifies the
+committed image, and erases the three sectors before reporting success.
+The range and blank preflight are the same as for the SWD install test.
+The SWD install test above separately exercises the jump into the fixture.
+
+This SRAM variant has a 24 KiB link limit. The factory boot region is
+16 KiB. Reset Kira when the USB test finishes to resume the installed
+firmware. If a transfer is interrupted during a flash operation, inspect
+the scratch region over SWD before retrying.
 
 ### Persistent programming with SWD
 

@@ -3,7 +3,7 @@ use atsam4_hal::udp::usb_device::{
     class_prelude::*,
     control::{Recipient, RequestType},
 };
-use kiibohd_bootloader::{Manifest, download::Download};
+use kiibohd_bootloader::{MANIFEST_SIZE, download::Download};
 
 use crate::{LAYOUT, PUBLIC_KEY};
 
@@ -45,21 +45,17 @@ impl Dfu {
         self.status = 0;
     }
 
-    pub fn poll_download(&mut self) {
+    pub fn poll_download(&mut self, finalize: impl FnOnce(&[u8; MANIFEST_SIZE], &[u8]) -> bool) {
         let Some((block, count)) = self.pending.take() else {
             return;
         };
         if count == 0 {
-            let verified = self.download.take().and_then(|download| {
-                let header = download.finish::<()>(block).ok()?;
-                let manifest = Manifest::authenticate(&header, &PUBLIC_KEY, &LAYOUT, 0).ok()?;
-                let mut image = manifest.verifier();
-                image
-                    .update(self.staging.get(..manifest.length() as usize)?)
-                    .ok()?;
-                image.finish(&LAYOUT).ok()
-            });
-            if verified.is_some() {
+            let verified = self
+                .download
+                .take()
+                .and_then(|download| download.finish::<()>(block).ok())
+                .is_some_and(|header| finalize(&header, &self.staging));
+            if verified {
                 self.reset_session();
             } else {
                 self.fail(ERR_FILE);
@@ -105,7 +101,7 @@ impl Dfu {
 impl<B: UsbBus> UsbClass<B> for Dfu {
     fn get_configuration_descriptors(&self, writer: &mut DescriptorWriter) -> UsbResult<()> {
         writer.interface(self.interface, 0xfe, 1, 2)?;
-        // Manifestation tolerant, download to SRAM only, DFU 1.1.
+        // Manifestation tolerant, download supported, DFU 1.1.
         writer.write(0x21, &[0x05, 0, 0, TRANSFER as u8, 0, 0x01, 0x01])
     }
 
@@ -156,4 +152,17 @@ impl<B: UsbBus> UsbClass<B> for Dfu {
             }
         }
     }
+}
+
+#[allow(dead_code)]
+pub fn verify_staged(header: &[u8; MANIFEST_SIZE], staging: &[u8]) -> bool {
+    let Ok(manifest) = kiibohd_bootloader::Manifest::authenticate(header, &PUBLIC_KEY, &LAYOUT, 0)
+    else {
+        return false;
+    };
+    let Some(data) = staging.get(..manifest.length() as usize) else {
+        return false;
+    };
+    let mut image = manifest.verifier();
+    image.update(data).is_ok() && image.finish(&LAYOUT).is_ok()
 }

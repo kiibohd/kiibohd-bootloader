@@ -98,6 +98,6 @@ fn main() -> ! {
         .build();
     loop {
         usb.poll(&mut [&mut dfu]);
-        dfu.poll_download();
+        dfu.poll_download(dfu::verify_staged);
     }
 }

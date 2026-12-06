@@ -51,6 +51,10 @@ jobs:
           - binary: kira-sam4s8b-dfu
             manifest: boards/kira-sam4s8b/Cargo.toml
             flags: ''
+          - binary: kira-sam4s8b-dfu
+            artifact: kira-sam4s8b-usb-install
+            manifest: boards/kira-sam4s8b/Cargo.toml
+            flags: '--features usb-install-smoke'
           - binary: kira-sam4s8b-install
             manifest: boards/kira-sam4s8b/Cargo.toml
             flags: '--features install-smoke'
@@ -66,14 +70,15 @@ jobs:
         env:
           BINARY: ${{ matrix.binary }}
           MANIFEST: ${{ matrix.manifest }}
+          ARTIFACT: ${{ matrix.artifact || matrix.binary }}
         run: |
           cargo build --locked --release --target thumbv7em-none-eabi --target-dir target/board --manifest-path "$MANIFEST" ${{ matrix.flags }} --bin "$BINARY"
           mkdir -p artifacts
-          arm-none-eabi-objcopy -O binary "target/board/thumbv7em-none-eabi/release/$BINARY" "artifacts/$BINARY.bin"
+          arm-none-eabi-objcopy -O binary "target/board/thumbv7em-none-eabi/release/$BINARY" "artifacts/$ARTIFACT.bin"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.binary }}
-          path: artifacts/${{ matrix.binary }}.bin
+          name: ${{ matrix.artifact || matrix.binary }}
+          path: artifacts/${{ matrix.artifact || matrix.binary }}.bin
           if-no-files-found: error
 
   release:

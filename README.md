@@ -19,7 +19,7 @@ below lists the keyboard targets for this Rust bootloader project.
 
 | Keyboard | Original C application | Original C bootloader | Rust status |
 | --- | --- | --- | --- |
-| Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed SRAM DFU and scratch-flash install and handoff diagnostics. Production USB-to-flash installation remains pending. |
+| Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed USB DFU through scratch-flash install and verification, plus a verified scratch application handoff. Production installation remains pending. |
 | K-Type (MK20DX256VLH7) | [K-Type build](https://github.com/kiibohd/controller/blob/master/Keyboards/k-type.bash) | [K-Type bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/ktype.bash) | MK20 USB, flash, and hardware qualification pending. |
 | Infinity 60% and Infinity 60% LED (MK20DX128VLF5) | [Infinity build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity.bash), [Infinity LED build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity_led.bash) | [Infinity bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity.bash), [Infinity LED bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity_led.bash) | MK20 USB, flash, and hardware qualification pending. Check the legacy boot region for the exact variant. |
 
@@ -116,7 +116,9 @@ Use the same SRAM procedure as for the evaluation board, with MSP set to
 `Kira SRAM DFU diagnostic`. Run `python3 tools/qualify-sam4s-dfu.py <port>`
 to exercise its Kira-specific fixture. Reset to return to the installed
 firmware. The test uses a separate evaluation key and a 4 KiB SRAM
-staging buffer. Production installation and boot handoff are pending.
+staging buffer. The USB scratch installer and SWD handoff test use a separate fixture.
+Both test procedures are in the flashing guide. Production installation
+and boot are pending.
 
 See [flashing and debugging](docs/flash-and-debug.md) for KiCad schematic
 links, the SAM-BA recovery path, and MCU-Link or J-Link development steps.

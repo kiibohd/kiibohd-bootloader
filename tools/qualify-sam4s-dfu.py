@@ -26,15 +26,21 @@ def main():
         identity = tuple((device / name).read_text().strip()
                          for name in ("idVendor", "idProduct", "product"))
         fixtures = {
-            "SAM4SD32C SRAM DFU diagnostic": "sam4sd32c-smoke",
-            "Kira SRAM DFU diagnostic": "kira-sam4s8b",
+            "SAM4SD32C SRAM DFU diagnostic": "sam4sd32c-smoke/src/fixture.rs",
+            "Kira SRAM DFU diagnostic": "kira-sam4s8b/src/fixture.rs",
+            "Kira scratch install DFU diagnostic": "kira-sam4s8b/src/install_fixture.rs",
         }
-        board = fixtures.get(identity[2])
-        if identity[:2] != ("308f", "0012") or board is None:
+        fixture_path = fixtures.get(identity[2])
+        if identity[:2] != ("308f", "0012") or fixture_path is None:
             raise ValueError("the selected device is not a SAM4S SRAM diagnostic")
         root = Path(__file__).resolve().parent.parent
-        fixture = (root / "boards" / board / "src/fixture.rs").read_text()
-        valid = fixture_bytes(fixture, "MANIFEST") + fixture_bytes(fixture, "IMAGE")
+        fixture_file = root / "boards" / fixture_path
+        fixture = fixture_file.read_text()
+        if fixture_file.stem == "install_fixture":
+            payload = fixture_file.with_suffix(".bin").read_bytes()
+        else:
+            payload = fixture_bytes(fixture, "IMAGE")
+        valid = fixture_bytes(fixture, "MANIFEST") + payload
         tampered = valid[:-1] + bytes([valid[-1] ^ 1])
 
         with tempfile.TemporaryDirectory() as scratch:
