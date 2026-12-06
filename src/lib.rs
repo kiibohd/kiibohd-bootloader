@@ -1,6 +1,7 @@
 #![no_std]
 
 pub mod download;
+pub mod journal;
 pub mod update;
 
 use core::ops::Range;
@@ -483,6 +484,52 @@ mod tests {
         assert_eq!(
             long.write_block(1, &[0; 17], untouched),
             Err(DownloadError::Image(Error::Length))
+        );
+    }
+
+    struct TestJournal([[u8; journal::RECORD_SIZE]; 2]);
+
+    impl journal::Storage for TestJournal {
+        type Error = ();
+
+        fn read(&mut self, slot: usize, record: &mut [u8; journal::RECORD_SIZE]) -> Result<(), ()> {
+            *record = self.0[slot];
+            Ok(())
+        }
+
+        fn erase(&mut self, slot: usize) -> Result<(), ()> {
+            self.0[slot].fill(0xff);
+            Ok(())
+        }
+
+        fn program(&mut self, slot: usize, offset: usize, bytes: &[u8]) -> Result<(), ()> {
+            self.0[slot][offset..offset + bytes.len()].copy_from_slice(bytes);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn boot_requires_a_committed_manifest_and_rechecks_flash_each_time() {
+        let data = image(0x2002_0000, 0x0040_4009);
+        let (key, wire) = sign(
+            &data,
+            BOARD_LAYOUT.target,
+            2,
+            BOARD_LAYOUT.application.start,
+        );
+        let mut journal = journal::Journal::new(TestJournal([[0xff; journal::RECORD_SIZE]; 2]));
+        let mut flash = Staged(data);
+        journal.begin(2).unwrap();
+        assert_eq!(
+            update::verify_boot(&mut journal, &key, &BOARD_LAYOUT, &mut flash),
+            Err(update::BootError::Recovery)
+        );
+        journal.commit(&wire, 2).unwrap();
+        assert!(update::verify_boot(&mut journal, &key, &BOARD_LAYOUT, &mut flash).is_ok());
+        flash.0[15] ^= 1;
+        assert_eq!(
+            update::verify_boot(&mut journal, &key, &BOARD_LAYOUT, &mut flash),
+            Err(update::BootError::Image(Error::Digest))
         );
     }
 }

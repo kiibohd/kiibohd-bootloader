@@ -1,6 +1,6 @@
 //! Hardware-independent update transaction.
 
-use crate::{BootVectors, Error, Layout, MANIFEST_SIZE, Manifest, PublicKey};
+use crate::{BootVectors, Error, Layout, MANIFEST_SIZE, Manifest, PublicKey, journal};
 
 const BUFFER_SIZE: usize = 256;
 
@@ -28,6 +28,41 @@ pub enum InstallError<Source, Flash> {
     Image(Error),
     Source(Source),
     Flash(Flash),
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum BootError<Metadata, Flash> {
+    Metadata(journal::Error<Metadata>),
+    Recovery,
+    Image(Error),
+    Flash(Flash),
+}
+
+/// Read and verify the committed image before the board executes its vectors.
+pub fn verify_boot<S: journal::Storage, F: ImageSource>(
+    journal: &mut journal::Journal<S>,
+    key: &PublicKey,
+    layout: &Layout,
+    flash: &mut F,
+) -> Result<BootVectors, BootError<S::Error, F::Error>> {
+    let state = journal.state().map_err(BootError::Metadata)?;
+    let journal::State::BootCandidate {
+        minimum_version,
+        manifest,
+    } = state
+    else {
+        return Err(BootError::Recovery);
+    };
+    let authorized = Manifest::authenticate(&manifest, key, layout, minimum_version)
+        .map_err(BootError::Image)?;
+    let mut verifier = authorized.verifier();
+    let mut buffer = [0; BUFFER_SIZE];
+    for (offset, count) in image_chunks(authorized.length()) {
+        let bytes = &mut buffer[..count];
+        flash.read(offset, bytes).map_err(BootError::Flash)?;
+        verifier.update(bytes).map_err(BootError::Image)?;
+    }
+    verifier.finish(layout).map_err(BootError::Image)
 }
 
 /// Verify the staged payload before touching application flash. Re-read

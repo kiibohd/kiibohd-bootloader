@@ -69,6 +69,27 @@ full-chip erase are outside the software authenticity guarantee until
 those protections are configured and validated. Keep the evaluation
 board's debug access available during development.
 
+## Commit journal
+
+The Rust core alternates 148-byte records across two separate erase units.
+A record is published by programming its four-byte completion word last.
+Before the first application erase, it publishes a recovery record holding
+the previous version floor. After signed readback passes, it publishes the
+new manifest and higher version floor together. Boot verification checks
+the committed signature, payload hash, and reset vectors again.
+
+The record checksum detects accidental damage. Corrupt complete records
+fail closed rather than allowing fallback to an older version floor.
+Board storage must keep metadata protected from application writes and
+must reserve space for two independently erasable slots. Fault-injection
+tests cover cuts at every byte of body and marker programming. Actual
+SAM4S erase/program interruption and protection still require hardware tests.
+
+The published SAM4S HAL 0.3.1 offset-based flash implementation indexes some
+caller buffers using the flash offset, and its write path rejects offsets
+outside bank 0. The board port needs corrected operations before it uses
+nonzero offsets for metadata or the second bank for staging.
+
 ## Hardware
 
 The legacy application addresses are references for compatibility.
