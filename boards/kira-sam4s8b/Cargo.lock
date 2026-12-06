@@ -285,6 +285,7 @@ name = "kira-sam4s8b-dfu"
 version = "0.1.0"
 dependencies = [
  "atsam4-hal",
+ "cortex-m",
  "cortex-m-rt",
  "defmt 0.3.101",
  "kiibohd-bootloader",

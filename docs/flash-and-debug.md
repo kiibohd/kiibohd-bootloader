@@ -85,6 +85,40 @@ For J-Link Commander, the equivalent steps are `r`, `h`,
 `SetPC ENTRY_FROM_READELF`, and `g`. Interrupt or halt the CPU to inspect
 registers and memory. Reset the target to leave the SRAM diagnostic.
 
+### Kira scratch-flash install test
+
+Build the optional `kira-sam4s8b-install` SRAM diagnostic and load it with
+the same debugger procedure as the USB diagnostic. This test checks that
+`0x00478000–0x0047afff` is entirely erased before touching it. It rejects a
+changed bundle, installs the matching test bundle and journal records,
+verifies the resulting boot vectors, then erases and verifies all three
+scratch units. The factory bootloader, application start, and reserved
+tail configuration pages stay outside the write range.
+
+```sh
+DEFMT_LOG=off cargo build --locked --release --target thumbv7em-none-eabi \
+  --manifest-path boards/kira-sam4s8b/Cargo.toml --features install-smoke \
+  --bin kira-sam4s8b-install
+```
+
+After loading the SRAM image and setting the stack and PC, use:
+
+```gdb
+continue
+x/wx &KIRA_INSTALL_RESULT
+```
+
+Result `0x4b424c03` means install, verification and scratch cleanup passed.
+The signature checks can take about a minute at the reset clock. If the
+debug server does not report the SRAM breakpoint, interrupt the session
+and inspect the result word after execution reaches `kira_install_done`.
+Result `1` means the scratch region was occupied and was left untouched.
+Result `2` indicates a failed tamper check. Result `3` means install or
+verification failed but cleanup passed. Result `4` means cleanup could not
+be verified. If debugging an interruption, inspect the scratch contents
+before retrying. The diagnostic checks boot eligibility without executing
+the fixture.
+
 ### Persistent programming with SWD
 
 1. Confirm the board identity and have the corresponding factory

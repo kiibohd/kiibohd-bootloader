@@ -51,6 +51,9 @@ jobs:
           - binary: kira-sam4s8b-dfu
             manifest: boards/kira-sam4s8b/Cargo.toml
             flags: ''
+          - binary: kira-sam4s8b-install
+            manifest: boards/kira-sam4s8b/Cargo.toml
+            flags: '--features install-smoke'
     env:
       DEFMT_LOG: 'off'
     steps:

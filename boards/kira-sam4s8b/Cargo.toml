@@ -16,3 +16,19 @@ paste = "1"
 codegen-units = 1
 lto = true
 opt-level = "z"
+
+[features]
+install-smoke = ["dep:cortex-m"]
+
+[dependencies.cortex-m]
+version = "0.7"
+optional = true
+
+[[bin]]
+name = "kira-sam4s8b-dfu"
+path = "src/main.rs"
+
+[[bin]]
+name = "kira-sam4s8b-install"
+path = "src/install.rs"
+required-features = ["install-smoke"]

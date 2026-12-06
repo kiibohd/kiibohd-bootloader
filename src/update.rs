@@ -2,7 +2,7 @@
 
 use crate::{BootVectors, Error, Layout, MANIFEST_SIZE, Manifest, PublicKey, journal};
 
-const BUFFER_SIZE: usize = 256;
+const BUFFER_SIZE: usize = 512;
 
 pub trait ImageSource {
     type Error;
