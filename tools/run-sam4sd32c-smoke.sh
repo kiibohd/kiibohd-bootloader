@@ -38,6 +38,7 @@ cat > "$scratch/smoke.jlink" <<SCRIPT
 r
 h
 loadbin $scratch/smoke.bin, $base
+w4 $result, 0
 wreg MSP, $stack
 SetPC $entry
 g

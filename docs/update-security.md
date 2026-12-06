@@ -68,7 +68,10 @@ board's debug access available during development.
 The legacy application addresses are references for compatibility.
 A signed bootloader, metadata, and staging region may require a new
 partition layout. Measure the linked bootloader and available storage
-before choosing any new application offset.
+before choosing any new application offset. The initial SRAM verifier
+image is about 33 KiB, already larger than the legacy boot regions in
+the table. Measure the final USB and flash build and then choose a new
+layout or reduce the verifier footprint.
 
 | Target | Legacy application start |
 | --- | --- |
