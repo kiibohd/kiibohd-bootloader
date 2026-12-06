@@ -132,7 +132,7 @@ DEFMT_LOG=off cargo build --locked --release --target thumbv7em-none-eabi \
 ```
 
 Use the same SRAM loading procedure and Kira MSP as above. This variant
-enumerates as `Kira scratch install DFU diagnostic`. Run
+enumerates as `Kira scratch DFU diagnostic`. Run
 `python3 tools/qualify-sam4s-dfu.py 3-1` with the board's USB port. The
 test sends a signed fixture, a copy with a changed payload, and the
 signed fixture again. For an accepted transfer, Kira stages the complete
@@ -141,8 +141,8 @@ committed image, and erases the three sectors before reporting success.
 The range and blank preflight are the same as for the SWD install test.
 The SWD install test above separately exercises the jump into the fixture.
 
-This SRAM variant has a 24 KiB link limit. The factory boot region is
-16 KiB. Reset Kira when the USB test finishes to resume the installed
+The diagnostic uses a control-endpoint-only USB driver to fit the 16 KiB
+factory boot region, and still links to SRAM for this test. Reset Kira when the USB test finishes to resume the installed
 firmware. If a transfer is interrupted during a flash operation, inspect
 the scratch region over SWD before retrying.
 

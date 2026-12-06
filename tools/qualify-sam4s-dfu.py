@@ -28,6 +28,7 @@ def main():
         fixtures = {
             "SAM4SD32C SRAM DFU diagnostic": "sam4sd32c-smoke/src/fixture.rs",
             "Kira SRAM DFU diagnostic": "kira-sam4s8b/src/fixture.rs",
+            "Kira scratch DFU diagnostic": "kira-sam4s8b/src/install_fixture.rs",
             "Kira scratch install DFU diagnostic": "kira-sam4s8b/src/install_fixture.rs",
         }
         fixture_path = fixtures.get(identity[2])

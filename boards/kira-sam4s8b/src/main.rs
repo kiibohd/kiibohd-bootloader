@@ -1,23 +1,24 @@
 #![no_std]
 #![no_main]
 
+#[cfg(not(feature = "usb-install-smoke"))]
+use atsam4_hal::udp::UdpBus;
 use atsam4_hal::{
     clock::{ClockController, MainClock, SlowClock},
     define_pin_map,
     gpio::*,
     pac::{MATRIX, Peripherals},
-    udp::{
-        UdpBus,
-        usb_device::{
-            bus::UsbBusAllocator,
-            device::{UsbDeviceBuilder, UsbVidPid},
-        },
+    udp::usb_device::{
+        bus::UsbBusAllocator,
+        device::{UsbDeviceBuilder, UsbVidPid},
     },
 };
 use kiibohd_bootloader::{Layout, PublicKey};
 use panic_halt as _;
 use paste::paste;
 
+#[cfg(feature = "usb-install-smoke")]
+mod control_bus;
 #[cfg(not(feature = "usb-install-smoke"))]
 #[allow(dead_code)]
 mod fixture;
@@ -26,6 +27,8 @@ mod fixture;
 mod install_fixture;
 #[cfg(feature = "usb-install-smoke")]
 mod scratch;
+#[cfg(feature = "usb-install-smoke")]
+use control_bus::ControlBus as UdpBus;
 
 #[cfg(not(feature = "usb-install-smoke"))]
 const FIXTURE_KEY: &[u8; 65] = &fixture::PUBLIC_KEY;
@@ -35,7 +38,7 @@ const FIXTURE_KEY: &[u8; 65] = &install_fixture::KEY;
 #[cfg(not(feature = "usb-install-smoke"))]
 const PRODUCT: &str = "Kira SRAM DFU diagnostic";
 #[cfg(feature = "usb-install-smoke")]
-const PRODUCT: &str = "Kira scratch install DFU diagnostic";
+const PRODUCT: &str = "Kira scratch DFU diagnostic";
 
 // Keep HAL logging out of the size-constrained USB diagnostic.
 #[defmt::global_logger]

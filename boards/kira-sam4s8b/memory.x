@@ -1,6 +1,6 @@
 MEMORY
 {
-  /* SRAM addresses for use with SWD. The build script sets the diagnostic size limit. */
-  FLASH (rx) : ORIGIN = 0x20000000, LENGTH = __kira_diagnostic_size
+  /* SRAM addresses for use with SWD. 16 KiB is the factory boot region. */
+  FLASH (rx) : ORIGIN = 0x20000000, LENGTH = 16K
   RAM (rwx) : ORIGIN = 0x20010000, LENGTH = 64K
 }
