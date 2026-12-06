@@ -28,7 +28,10 @@ and [the DFU write path](https://github.com/kiibohd/controller/blob/master/Bootl
 
 A production bootloader will pin an ECDSA P-256 public key. The release
 signing key stays on the signing system. Use a separate development key
-with debug hardware. The signing and provisioning workflow is pending.
+with debug hardware. The release signing tool is
+`tools/sign-image.py`. It writes the manifest followed by the raw application
+bytes. Device-side key provisioning and the release signing workflow are
+still pending.
 
 The wire format is a fixed 120-byte manifest. Integers are little-endian.
 The signature covers the first 56 bytes using ECDSA P-256 with SHA-256.
