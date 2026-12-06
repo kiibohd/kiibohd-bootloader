@@ -1,0 +1,22 @@
+# Kiibohd bootloader
+
+Rust firmware-update and boot-verification core for Kiibohd SAM4S and MK20
+keyboards. The current crate builds without an allocator or standard library
+and has host tests for signed images and update failure handling.
+
+The attached SAM4S development board was identified as an ATSAM4SD32C
+(CHIPID `0x29a70ee0`) over its onboard J-Link. The target USB connection is
+monitored by a Beagle USB 12. The SAM4S and MK20 USB transports, flash
+drivers, startup/handoff code, and persistent metadata are still pending.
+This repository does not yet produce a replacement bootloader binary.
+
+## Build and test
+
+```sh
+cargo test --locked
+cargo check --locked --target thumbv7em-none-eabi
+```
+
+The Cortex-M4 target check compiles the portable core. Board builds and
+physical qualification are separate. See the [update design and legacy
+review](docs/update-security.md) for port requirements and test cases.
