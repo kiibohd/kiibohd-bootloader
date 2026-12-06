@@ -66,3 +66,16 @@ scratch units, and verifies they are blank again. Read the
 `FLASH_SMOKE_RESULT` symbol via J-Link. A passing result is `4b424c02`.
 Run this only on the ATSAM4SD32C development board with that scratch region
 available. The test leaves the installed application and bootloader alone.
+
+## CI and tagged releases
+
+The GitHub Actions workflow tests both crypto backends and enforces 75%
+Rust line coverage. It uploads one LCOV report per backend and builds the
+SAM4SD32C diagnostic images individually. The coverage gate covers the
+host-testable Rust core. Hardware paths use the J-Link and USB diagnostics.
+
+A `v*` tag runs the same checks, then publishes production binaries and
+`SHA256SUMS` to the GitHub release. The release job requires deployable
+binaries for ATSAM4SD32C, ATSAM4S8B, MK20DX128VLF5, and MK20DX256VLH7.
+Those production targets are pending, so tagging currently stops before
+publication. SRAM diagnostics are available as CI artifacts.

@@ -1,0 +1,105 @@
+name: Bootloader CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - backend: rust-p256
+            flags: ''
+          - backend: compact-p256
+            flags: '--no-default-features --features compact-p256'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Verify 75% Rust line coverage
+        run: cargo llvm-cov --locked --lib ${{ matrix.flags }} --fail-under-lines 75 --lcov --output-path lcov.info
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.backend }}
+          path: lcov.info
+          if-no-files-found: error
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          # Add deployable board targets here with bootloader- binary names.
+          - binary: sam4sd32c-smoke
+            manifest: boards/sam4sd32c-smoke/Cargo.toml
+            flags: ''
+          - binary: sam4sd32c-dfu
+            manifest: boards/sam4sd32c-smoke/Cargo.toml
+            flags: '--features usb-dfu'
+          - binary: sam4sd32c-flash
+            manifest: boards/sam4sd32c-smoke/Cargo.toml
+            flags: '--features usb-dfu'
+    env:
+      DEFMT_LOG: 'off'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-dev
+      - name: Build and package
+        env:
+          BINARY: ${{ matrix.binary }}
+          MANIFEST: ${{ matrix.manifest }}
+        run: |
+          cargo build --locked --release --target thumbv7em-none-eabi --target-dir target/board --manifest-path "$MANIFEST" ${{ matrix.flags }} --bin "$BINARY"
+          mkdir -p artifacts
+          arm-none-eabi-objcopy -O binary "target/board/thumbv7em-none-eabi/release/$BINARY" "artifacts/$BINARY.bin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.binary }}
+          path: artifacts/${{ matrix.binary }}.bin
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [coverage, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish the complete production set
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          assets=()
+          for device in sam4sd32c sam4s8b mk20dx128vlf5 mk20dx256vlh7; do
+            asset="bootloader-$device.bin"
+            if [[ ! -s "$asset" ]]; then
+              echo "::error::Missing deployable $asset. SRAM diagnostics are ineligible for release."
+              exit 1
+            fi
+            assets+=("$asset")
+          done
+          sha256sum "${assets[@]}" > SHA256SUMS
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" SHA256SUMS
+          else
+            gh release create "$TAG" --verify-tag --generate-notes "${assets[@]}" SHA256SUMS
+          fi
