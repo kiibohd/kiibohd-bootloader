@@ -13,3 +13,33 @@ panic-halt = "1"
 codegen-units = 1
 lto = true
 opt-level = "z"
+
+[features]
+usb-dfu = ["dep:atsam4-hal", "dep:cortex-m", "dep:defmt", "dep:paste"]
+
+[dependencies.atsam4-hal]
+version = "0.3.1"
+default-features = false
+features = ["atsam4sd32c", "usb"]
+optional = true
+
+[dependencies.cortex-m]
+version = "0.7"
+optional = true
+
+[dependencies.defmt]
+version = "0.3"
+optional = true
+
+[dependencies.paste]
+version = "1"
+optional = true
+
+[[bin]]
+name = "sam4sd32c-dfu"
+path = "src/dfu.rs"
+required-features = ["usb-dfu"]
+
+[[bin]]
+name = "sam4sd32c-smoke"
+path = "src/main.rs"

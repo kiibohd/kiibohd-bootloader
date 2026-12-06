@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Check signed and tampered downloads on the SAM4SD32C SRAM diagnostic."""
+
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+
+def fixture_bytes(source, name):
+    match = re.search(rf"pub const {name}: \[u8; \d+\] = \[(.*?)\];", source, re.S)
+    if not match:
+        raise ValueError(f"missing {name} in the diagnostic fixture")
+    return bytes(int(value, 16) for value in re.findall(r"0x[\da-fA-F]+", match[1]))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("port", help="Linux USB port path, such as 3-1")
+    args = parser.parse_args()
+    if not re.fullmatch(r"\d+-\d+(?:\.\d+)*", args.port):
+        parser.error("expected a Linux USB port path")
+    device = Path("/sys/bus/usb/devices") / args.port
+    try:
+        identity = tuple((device / name).read_text().strip()
+                         for name in ("idVendor", "idProduct", "product"))
+        if identity != ("308f", "0012", "SAM4SD32C SRAM DFU diagnostic"):
+            raise ValueError("the selected device is not the SRAM diagnostic")
+        root = Path(__file__).resolve().parent.parent
+        fixture = (root / "boards/sam4sd32c-smoke/src/fixture.rs").read_text()
+        valid = fixture_bytes(fixture, "MANIFEST") + fixture_bytes(fixture, "IMAGE")
+        tampered = valid[:-1] + bytes([valid[-1] ^ 1])
+
+        with tempfile.TemporaryDirectory() as scratch:
+            image = Path(scratch) / "fixture.dfu.bin"
+            for data, final_status in (
+                (valid, "DFU state(2) = dfuIDLE, status(0)"),
+                (tampered, "DFU state(10) = dfuERROR, status(2)"),
+                (valid, "DFU state(2) = dfuIDLE, status(0)"),
+            ):
+                image.write_bytes(data)
+                subprocess.run(
+                    ["dfu-suffix", "-a", str(image), "-v", "308f", "-p", "0012"],
+                    check=True, stdout=subprocess.DEVNULL, timeout=5,
+                )
+                transfer = subprocess.run(
+                    ["dfu-util", "-d", "308f:0012", "-p", args.port, "-a", "0", "-D", str(image)],
+                    capture_output=True, text=True, timeout=10,
+                )
+                _, separator, final_response = transfer.stdout.partition("Download done.")
+                if not separator or final_status not in final_response:
+                    raise ValueError(f"unexpected DFU result:\n{transfer.stdout}\n{transfer.stderr}")
+        print("Signed image accepted, changed payload rejected, signed retry accepted.")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"DFU qualification failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

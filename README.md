@@ -6,8 +6,9 @@ and has host tests for signed images and update failure handling.
 
 The attached SAM4S development board was identified as an ATSAM4SD32C
 (CHIPID `0x29a70ee0`) over its onboard J-Link. The target USB connection is
-monitored by a Beagle USB 12. The SAM4S and MK20 USB transports, flash
-drivers, startup/handoff code, and persistent metadata are still pending.
+monitored by a Beagle USB 12. The SAM4SD32C USB DFU diagnostic has been exercised over the Beagle.
+The deployable SAM4S and MK20 flash drivers, startup/handoff code, and
+persistent metadata are still pending.
 This repository does not yet produce a replacement bootloader binary.
 
 ## Build and test
@@ -32,3 +33,25 @@ image, reads the result via SWD, then resets the board. A passing result
 is `4b424c01`. The fixture's public key is for this test only. This build
 uses a 16 KiB link limit and requires an ARM C compiler to build the
 vendored signature verifier.
+
+## SAM4SD32C USB DFU test
+
+From the repository root, build the SRAM diagnostic with the 16 KiB link limit:
+
+```sh
+DEFMT_LOG=off cargo build --locked --release --target thumbv7em-none-eabi \
+  --manifest-path boards/sam4sd32c-smoke/Cargo.toml --features usb-dfu --bin sam4sd32c-dfu
+```
+
+Use J-Link to reset and halt the development board. Load the raw diagnostic
+binary at `0x20000000` in SRAM, set MSP to `0x20028000`, and set PC to the
+ELF entry point reported by `arm-none-eabi-readelf -h`. Resume and find the
+`SAM4SD32C SRAM DFU diagnostic` USB product (`308f:0012`). Run
+`python3 tools/qualify-sam4sd32c-dfu.py <port>` with USB access. It checks
+a valid bundle, rejection of a changed payload, and a successful retry
+after clearing the error. Check the returned DFU status because dfu-util
+can exit successfully even when the device reports an error.
+
+The diagnostic accepts only the evaluation fixture's signing key. It
+stages at most 4 KiB in SRAM and does not program flash or start the
+downloaded image. Reset the development board to exit the diagnostic.
