@@ -2,6 +2,7 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
 board="$root/boards/sam4sd32c-smoke"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -29,7 +30,7 @@ test "$((result))" -lt "$((stack))"
 
 arm-none-eabi-objcopy -O binary "$elf" "$scratch/smoke.bin"
 size=$(wc -c < "$scratch/smoke.bin")
-test "$size" -le 65536
+test "$size" -le 16384
 test "$((reset))" -ge "$((base))"
 test "$((reset))" -lt "$((base + size))"
 entry=$(printf '0x%08x' "$((reset | 1))")

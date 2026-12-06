@@ -14,7 +14,8 @@ This repository does not yet produce a replacement bootloader binary.
 
 ```sh
 cargo test --locked
-cargo check --locked --target thumbv7em-none-eabi
+cargo test --locked --no-default-features --features compact-p256
+cargo check --locked --target thumbv7em-none-eabi --no-default-features --features compact-p256
 ```
 
 The Cortex-M4 target check compiles the portable core. Board builds and
@@ -28,4 +29,6 @@ connected, the Rust Cortex-M4 target installed, and J-Link Commander
 and ARM binutils on PATH. The script loads a diagnostic into SRAM,
 checks rejection of a changed signature and acceptance of a signed
 image, reads the result via SWD, then resets the board. A passing result
-is `4b424c01`. The fixture's public key is for this test only.
+is `4b424c01`. The fixture's public key is for this test only. This build
+uses a 16 KiB link limit and requires an ARM C compiler to build the
+vendored signature verifier.

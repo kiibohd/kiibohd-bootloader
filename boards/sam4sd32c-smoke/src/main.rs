@@ -3,7 +3,6 @@
 
 use core::ptr::{addr_of_mut, write_volatile};
 use kiibohd_bootloader::{Error, Layout, Manifest};
-use p256::ecdsa::VerifyingKey;
 use panic_halt as _;
 
 mod fixture;
@@ -14,6 +13,9 @@ static mut SMOKE_RESULT: u32 = 0;
 
 #[cortex_m_rt::entry]
 fn main() -> ! {
+    // This diagnostic starts at the reset clock. Disable the watchdog for
+    // the slow signature checks. The probe resets the board afterward.
+    unsafe { write_volatile(0x400e_1454 as *mut u32, 1 << 15) };
     let result = run();
     unsafe { write_volatile(addr_of_mut!(SMOKE_RESULT), result) };
     loop {
@@ -27,7 +29,7 @@ fn run() -> u32 {
         application: 0x0040_4000..0x004f_e000,
         stack: 0x2000_0000..0x2002_8000,
     };
-    let key = VerifyingKey::from_sec1_bytes(&fixture::PUBLIC_KEY).unwrap();
+    let key = fixture::PUBLIC_KEY[1..].try_into().unwrap();
 
     let mut rejected = fixture::MANIFEST;
     rejected[12] ^= 1;

@@ -6,11 +6,10 @@ publish = false
 
 [dependencies]
 cortex-m-rt = { version = "0.7", features = ["set-vtor"] }
-kiibohd-bootloader = { path = "../.." }
-p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
+kiibohd-bootloader = { path = "../..", default-features = false, features = ["compact-p256"] }
 panic-halt = "1"
 
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+opt-level = "z"

@@ -26,7 +26,11 @@ and [the DFU write path](https://github.com/kiibohd/controller/blob/master/Bootl
 
 ## Signed updates
 
-A production bootloader will pin an ECDSA P-256 public key. The release
+A production bootloader will pin an ECDSA P-256 public key. SAM4S
+uses the opt-in `compact-p256` backend for the SRAM diagnostic. It
+calls the verification entry point from Apache-2.0-licensed p256-m at
+the revision recorded in `vendor/p256-m/UPSTREAM`. Signing and RNG code
+are discarded at link time. The default host build uses RustCrypto. The release
 signing key stays on the signing system. Use a separate development key
 with debug hardware. The release signing tool is
 `tools/sign-image.py`. It writes the manifest followed by the raw application
@@ -50,7 +54,9 @@ The portable core authenticates the manifest and complete staged payload
 before permitting an application write. It checks the configured product,
 rollback floor, application partition, and initial stack and reset
 vectors. It then verifies the bytes read from programmed flash before
-calling the commit operation. Boot code must authenticate the persisted
+calling the commit operation. The DFU block decoder supports a manifest
+split across transfers, validates block order, and hands only bounded
+payload bytes to staging. Boot code must authenticate the persisted
 manifest and application bytes again on every boot.
 
 Board implementations must store the commit record and rollback floor
@@ -68,10 +74,10 @@ board's debug access available during development.
 The legacy application addresses are references for compatibility.
 A signed bootloader, metadata, and staging region may require a new
 partition layout. Measure the linked bootloader and available storage
-before choosing any new application offset. The initial SRAM verifier
-image is about 33 KiB, already larger than the legacy boot regions in
-the table. Measure the final USB and flash build and then choose a new
-layout or reduce the verifier footprint.
+before choosing any new application offset. The compact
+SAM4SD32C verification diagnostic occupies 7,048 bytes including its
+vector table and fixture. The linker rejects a diagnostic over 16 KiB.
+USB and flash code are outside this measurement.
 
 | Target | Legacy application start |
 | --- | --- |

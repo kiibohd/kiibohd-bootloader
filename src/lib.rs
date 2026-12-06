@@ -1,10 +1,15 @@
 #![no_std]
 
+pub mod download;
 pub mod update;
 
 use core::ops::Range;
 
-use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
+mod crypto;
+
+/// The provisioned P-256 public point as big-endian X and Y coordinates.
+pub type PublicKey = [u8; 64];
+
 use sha2::{Digest, Sha256};
 
 const MAGIC: &[u8; 8] = b"KIIBLD01";
@@ -43,7 +48,7 @@ impl Manifest {
     /// Authenticate the metadata before permitting any application flash writes.
     pub fn authenticate(
         wire: &[u8],
-        key: &VerifyingKey,
+        key: &PublicKey,
         layout: &Layout,
         minimum_version: u32,
     ) -> Result<Self, Error> {
@@ -52,10 +57,10 @@ impl Manifest {
             return Err(Error::ManifestFormat);
         }
 
-        let signature =
-            Signature::from_slice(&wire[SIGNED_SIZE..]).map_err(|_| Error::Signature)?;
-        key.verify(&wire[..SIGNED_SIZE], &signature)
-            .map_err(|_| Error::Signature)?;
+        let signature = wire[SIGNED_SIZE..].try_into().unwrap();
+        if !crypto::verify(key, &wire[..SIGNED_SIZE], signature) {
+            return Err(Error::Signature);
+        }
         let word = |offset| u32::from_le_bytes(wire[offset..offset + 4].try_into().unwrap());
         if word(8) != layout.target {
             return Err(Error::Target);
@@ -166,7 +171,7 @@ impl ImageVerifier<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use p256::ecdsa::{SigningKey, signature::Signer};
+    use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 
     const BOARD_LAYOUT: Layout = Layout {
         target: 0x4b49_5241,
@@ -188,7 +193,7 @@ mod tests {
         target: u32,
         version: u32,
         address: u32,
-    ) -> (VerifyingKey, [u8; MANIFEST_SIZE]) {
+    ) -> (PublicKey, [u8; MANIFEST_SIZE]) {
         let key = SigningKey::from_slice(&P256_TEST_KEY).unwrap();
         let mut wire = [0; MANIFEST_SIZE];
         wire[..8].copy_from_slice(MAGIC);
@@ -203,7 +208,8 @@ mod tests {
         wire[24..SIGNED_SIZE].copy_from_slice(&Sha256::digest(image));
         let signature: Signature = key.sign(&wire[..SIGNED_SIZE]);
         wire[SIGNED_SIZE..].copy_from_slice(&signature.to_bytes());
-        (*key.verifying_key(), wire)
+        let point = key.verifying_key().to_sec1_point(false);
+        (point.as_bytes()[1..].try_into().unwrap(), wire)
     }
 
     #[test]
@@ -252,8 +258,10 @@ mod tests {
         }
         let (key, wire) = sign(&data, target, 2, start);
         let other = SigningKey::from_slice(&[8; 32]).unwrap();
+        let other_point = other.verifying_key().to_sec1_point(false);
+        let other_key = other_point.as_bytes()[1..].try_into().unwrap();
         assert_eq!(
-            Manifest::authenticate(&wire, other.verifying_key(), &BOARD_LAYOUT, 0).unwrap_err(),
+            Manifest::authenticate(&wire, other_key, &BOARD_LAYOUT, 0).unwrap_err(),
             Error::Signature
         );
         assert_eq!(
@@ -403,5 +411,78 @@ mod tests {
         update::install(&wire, &key, &BOARD_LAYOUT, 1, &mut staged, &mut flash).unwrap();
         assert_eq!(flash.committed, Some(2));
         assert_eq!(flash.bytes, data);
+    }
+
+    #[test]
+    fn dfu_blocks_can_split_the_manifest_and_stage_only_application_bytes() {
+        use download::Download;
+        let data = image(0x2002_0000, 0x0040_4009);
+        let (key, wire) = sign(
+            &data,
+            BOARD_LAYOUT.target,
+            2,
+            BOARD_LAYOUT.application.start,
+        );
+        let mut bundle = [0; MANIFEST_SIZE + 16];
+        bundle[..MANIFEST_SIZE].copy_from_slice(&wire);
+        bundle[MANIFEST_SIZE..].copy_from_slice(&data);
+        let mut download = Download::new(&key, &BOARD_LAYOUT, 2);
+        let mut staged = [0; 16];
+        for (block, chunk) in bundle.chunks(64).enumerate() {
+            download
+                .write_block(block as u16, chunk, |offset, bytes| {
+                    let offset = offset as usize;
+                    staged[offset..offset + bytes.len()].copy_from_slice(bytes);
+                    Ok::<_, ()>(())
+                })
+                .unwrap();
+        }
+        assert_eq!(download.finish::<()>(3), Ok(wire));
+        assert_eq!(staged, data);
+    }
+
+    #[test]
+    fn dfu_drops_bad_signatures_and_rejects_wrong_sequence_and_short_payload() {
+        use download::{Download, DownloadError};
+        let data = image(0x2002_0000, 0x0040_4009);
+        let (key, wire) = sign(
+            &data,
+            BOARD_LAYOUT.target,
+            2,
+            BOARD_LAYOUT.application.start,
+        );
+        let untouched =
+            |_: u32, _: &[u8]| -> Result<(), ()> { panic!("staging should be untouched") };
+        let mut wrong = Download::new(&key, &BOARD_LAYOUT, 2);
+        assert_eq!(
+            wrong.write_block(1, &wire, untouched),
+            Err(DownloadError::Block)
+        );
+        assert_eq!(
+            wrong.write_block(0, &wire, untouched),
+            Err(DownloadError::Block)
+        );
+
+        let mut bad = wire;
+        bad[12] ^= 1;
+        let mut wrong = Download::new(&key, &BOARD_LAYOUT, 2);
+        assert_eq!(
+            wrong.write_block(0, &bad, untouched),
+            Err(DownloadError::Image(Error::Signature))
+        );
+
+        let mut short = Download::new(&key, &BOARD_LAYOUT, 2);
+        short.write_block(0, &wire, untouched).unwrap();
+        assert_eq!(
+            short.finish::<()>(1),
+            Err(DownloadError::Image(Error::Length))
+        );
+
+        let mut long = Download::new(&key, &BOARD_LAYOUT, 2);
+        long.write_block(0, &wire, untouched).unwrap();
+        assert_eq!(
+            long.write_block(1, &[0; 17], untouched),
+            Err(DownloadError::Image(Error::Length))
+        );
     }
 }

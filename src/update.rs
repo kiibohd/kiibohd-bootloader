@@ -1,7 +1,6 @@
 //! Hardware-independent update transaction.
 
-use crate::{BootVectors, Error, Layout, MANIFEST_SIZE, Manifest};
-use p256::ecdsa::VerifyingKey;
+use crate::{BootVectors, Error, Layout, MANIFEST_SIZE, Manifest, PublicKey};
 
 const BUFFER_SIZE: usize = 256;
 
@@ -35,7 +34,7 @@ pub enum InstallError<Source, Flash> {
 /// programmed flash and verify it before making it eligible for boot.
 pub fn install<S: ImageSource, F: ApplicationFlash>(
     manifest: &[u8; MANIFEST_SIZE],
-    key: &VerifyingKey,
+    key: &PublicKey,
     layout: &Layout,
     minimum_version: u32,
     source: &mut S,
