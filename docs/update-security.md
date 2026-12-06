@@ -110,8 +110,10 @@ USB and flash code are outside this measurement.
 The Kira candidate uses SRAM staging and two reserved journal sectors.
 Hardware qualification passed signed updates in the real application
 partition, tamper rejection, and rejection of an older version after
-installing a newer one. Interrupted flash operations and hardware
-protection still need qualification before production deployment. Other board ports need their own
+installing a newer one. Debugger resets after the first page and after
+flash verification but before commit both kept Kira in signed DFU and
+preserved the rollback floor. Cutting power during an active flash
+command and configuring hardware protection remain production checks. Other board ports need their own
 memory maps, recovery entry, and persistent USB DFU qualification. With the Beagle attached, qualify power-on, USB DFU
 enumeration, signed install, rejection of unsigned or wrong-board images,
 interruption during writes, rollback rejection, and recovery back to DFU.

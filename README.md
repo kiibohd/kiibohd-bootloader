@@ -8,8 +8,9 @@ The attached SAM4S development board was identified as an ATSAM4SD32C
 (CHIPID `0x29a70ee0`) over its onboard J-Link. The target USB connection is
 monitored by a Beagle USB 12. The SAM4SD32C USB DFU diagnostic has been exercised over the Beagle.
 Kira’s flash-linked development candidate has passed signed installation,
-boot, and rollback rejection on hardware. Power-loss qualification and the
-other board ports are pending.
+cold boot, rollback rejection, and recovery from debugger resets during
+updates on hardware. Supply-loss tests during an active flash command and
+the other board ports are pending.
 
 ## Original C firmware and Rust status
 

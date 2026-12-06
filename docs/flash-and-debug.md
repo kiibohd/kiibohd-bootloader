@@ -200,6 +200,35 @@ checks that the older signed image is rejected. Reset and verify that the
 application enumerates afterward. Test power loss during flash erase and
 programming separately before releasing a bootloader.
 
+### Qualify recovery from an interrupted Kira update
+
+Use a development board with a verified flash backup, a known-good
+signed application, and a matching signed bundle at a higher version.
+Run each interruption as a separate update. Attach GDB over SWD using the
+exact ELF programmed on the keyboard. In another terminal, start the
+higher-version DFU download. Use a flash hardware breakpoint in either
+of these locations.
+
+- Stop after `ApplicationFlash::write` returns for the first 512-byte
+  application page. Locate the return from the application write loop
+  in the ELF disassembly. Metadata writes also use the page programmer.
+- Stop at the call that publishes the ready journal record, after flash
+  readback and image verification. The earlier journal publication
+  writes the pending record.
+
+Save the application and both journal slots over SWD before resetting.
+The first case should contain a partial application. The second should
+contain the complete signed payload. In both cases the latest journal
+record should be pending and retain the previous committed version floor.
+
+Reset through SWD and check that the device enumerates as
+`Kira signed DFU`. Check that an image below the previous version floor
+is rejected, retry the interrupted signed image, and verify USB
+enumeration into the application after reset. Both breakpoint tests
+passed on Kira. To qualify a supply loss during an active flash command,
+cut power during erase or programming with an externally controlled
+switch and repeat the recovery checks.
+
 ### Persistent programming with SWD
 
 1. Confirm the board identity and have the corresponding factory
