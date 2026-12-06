@@ -34,8 +34,8 @@ are discarded at link time. The default host build uses RustCrypto. The release
 signing key stays on the signing system. Use a separate development key
 with debug hardware. The release signing tool is
 `tools/sign-image.py`. It writes the manifest followed by the raw application
-bytes. Device-side key provisioning and the release signing workflow are
-still pending.
+bytes. Kira’s flash-linked build accepts an explicit public key. Release key
+provisioning and the release signing workflow are pending.
 
 The wire format is a fixed 120-byte manifest. Integers are little-endian.
 The signature covers the first 56 bytes using ECDSA P-256 with SHA-256.
@@ -107,10 +107,10 @@ USB and flash code are outside this measurement.
 | MK20DX128VLF5 | `0x00001000` |
 | MK20DX256VLH7, including K-Type | `0x00002000` |
 
-Both MCU ports still need USB DFU, a memory map sized for signing and
-staging, flash erase/program adapters, atomic metadata, a physical DFU
-entry path, and Cortex-M vector handoff. Test the SAM4SD32C first via the
-onboard J-Link. With the Beagle attached, qualify power-on, USB DFU
+The Kira candidate implements these paths with SRAM staging and two
+reserved journal sectors. Validate persistent startup and flash operations
+on Kira before production deployment. Other board ports need their own
+memory maps, recovery entry, and persistent USB DFU qualification. With the Beagle attached, qualify power-on, USB DFU
 enumeration, signed install, rejection of unsigned or wrong-board images,
 interruption during writes, rollback rejection, and recovery back to DFU.
 Repeat on Kira and on each MK20 variant before distributing binaries.

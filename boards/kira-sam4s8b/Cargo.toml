@@ -19,6 +19,7 @@ opt-level = "z"
 
 [features]
 install-smoke = ["dep:cortex-m"]
+flash-kira = ["dep:cortex-m"]
 usb-install-smoke = ["dep:cortex-m"]
 
 [dependencies.cortex-m]

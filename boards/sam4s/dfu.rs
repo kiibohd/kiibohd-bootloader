@@ -8,29 +8,28 @@ use kiibohd_bootloader::{MANIFEST_SIZE, download::Download};
 use crate::{LAYOUT, PUBLIC_KEY};
 
 const TRANSFER: usize = 64;
-const STAGE_SIZE: usize = 4096;
 const DFU_IDLE: u8 = 2;
 const DOWNLOAD_IDLE: u8 = 5;
 const ERROR: u8 = 10;
 const ERR_FILE: u8 = 2;
 const ERR_STALLED_PACKET: u8 = 15;
 
-pub struct Dfu {
+pub struct Dfu<'a> {
     interface: InterfaceNumber,
     download: Option<Download<'static>>,
-    staging: [u8; STAGE_SIZE],
+    staging: &'a mut [u8],
     pending: Option<(u16, usize)>,
     packet: [u8; TRANSFER],
     state: u8,
     status: u8,
 }
 
-impl Dfu {
-    pub fn new(interface: InterfaceNumber) -> Self {
+impl<'a> Dfu<'a> {
+    pub fn new(interface: InterfaceNumber, staging: &'a mut [u8]) -> Self {
         Self {
             interface,
             download: None,
-            staging: [0; STAGE_SIZE],
+            staging,
             pending: None,
             packet: [0; TRANSFER],
             state: DFU_IDLE,
@@ -54,7 +53,7 @@ impl Dfu {
                 .download
                 .take()
                 .and_then(|download| download.finish::<()>(block).ok())
-                .is_some_and(|header| finalize(&header, &self.staging));
+                .is_some_and(|header| finalize(&header, self.staging));
             if verified {
                 self.reset_session();
             } else {
@@ -98,7 +97,7 @@ impl Dfu {
     }
 }
 
-impl<B: UsbBus> UsbClass<B> for Dfu {
+impl<B: UsbBus> UsbClass<B> for Dfu<'_> {
     fn get_configuration_descriptors(&self, writer: &mut DescriptorWriter) -> UsbResult<()> {
         writer.interface(self.interface, 0xfe, 1, 2)?;
         // Manifestation tolerant, download supported, DFU 1.1.

@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 
-#[cfg(not(feature = "usb-install-smoke"))]
+#[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
 use atsam4_hal::udp::UdpBus;
 use atsam4_hal::{
     clock::{ClockController, MainClock, SlowClock},
@@ -15,27 +15,35 @@ use atsam4_hal::{
 };
 use kiibohd_bootloader::{Layout, PublicKey};
 use panic_halt as _;
+
+#[cfg(all(feature = "usb-install-smoke", feature = "flash-kira"))]
+compile_error!("select either the flash-linked bootloader or the SRAM install diagnostic");
+
 use paste::paste;
 
-#[cfg(feature = "usb-install-smoke")]
+#[cfg(any(feature = "usb-install-smoke", feature = "flash-kira"))]
 mod control_bus;
-#[cfg(not(feature = "usb-install-smoke"))]
+#[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
 #[allow(dead_code)]
 mod fixture;
+#[cfg(any(feature = "usb-install-smoke", feature = "flash-kira"))]
+mod flash;
 #[cfg(feature = "usb-install-smoke")]
 #[allow(dead_code)]
 mod install_fixture;
+#[cfg(feature = "flash-kira")]
+mod persistent;
 #[cfg(feature = "usb-install-smoke")]
 mod scratch;
-#[cfg(feature = "usb-install-smoke")]
+#[cfg(any(feature = "usb-install-smoke", feature = "flash-kira"))]
 use control_bus::ControlBus as UdpBus;
 
-#[cfg(not(feature = "usb-install-smoke"))]
-const FIXTURE_KEY: &[u8; 65] = &fixture::PUBLIC_KEY;
+#[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
+const KEY: &[u8; 65] = &fixture::PUBLIC_KEY;
 #[cfg(feature = "usb-install-smoke")]
-const FIXTURE_KEY: &[u8; 65] = &install_fixture::KEY;
+const KEY: &[u8; 65] = &install_fixture::KEY;
 
-#[cfg(not(feature = "usb-install-smoke"))]
+#[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
 const PRODUCT: &str = "Kira SRAM DFU diagnostic";
 #[cfg(feature = "usb-install-smoke")]
 const PRODUCT: &str = "Kira scratch DFU diagnostic";
@@ -57,16 +65,21 @@ define_pin_map! {
     pin dp = b11<SysFn, into_system_function>,
 }
 
+#[cfg(feature = "flash-kira")]
+const KEY: &[u8; 65] = include_bytes!(env!("KIIBOHD_KIRA_KEY"));
+#[cfg(feature = "flash-kira")]
+const PRODUCT: &str = "Kira signed DFU";
+
 const PUBLIC_KEY: PublicKey = {
     let mut key = [0; 64];
     let mut i = 0;
     while i < key.len() {
-        key[i] = FIXTURE_KEY[i + 1];
+        key[i] = KEY[i + 1];
         i += 1;
     }
     key
 };
-#[cfg(not(feature = "usb-install-smoke"))]
+#[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
 static LAYOUT: Layout = Layout {
     target: 0x4b49_5241,
     application: 0x0040_4000..0x0047_e000,
@@ -76,6 +89,9 @@ static LAYOUT: Layout = Layout {
 #[cfg(feature = "usb-install-smoke")]
 static LAYOUT: Layout = scratch::LAYOUT;
 
+#[cfg(feature = "flash-kira")]
+static LAYOUT: Layout = persistent::LAYOUT;
+
 #[path = "../../sam4s/dfu.rs"]
 mod dfu;
 use dfu::Dfu;
@@ -83,8 +99,10 @@ use dfu::Dfu;
 #[cortex_m_rt::entry]
 fn main() -> ! {
     let device = Peripherals::take().unwrap();
-    // This SRAM-only diagnostic runs until the probe resets the board.
+    // The bootloader and diagnostics manage the update without the watchdog.
     unsafe { core::ptr::write_volatile(0x400e_1454 as *mut u32, 1 << 15) };
+    #[cfg(feature = "flash-kira")]
+    persistent::try_boot(&device.RSTC, &device.GPBR);
     let mut clocks = ClockController::new(
         device.PMC,
         &device.SUPC,
@@ -109,7 +127,12 @@ fn main() -> ! {
         pins.dm,
         pins.dp,
     ));
-    let mut dfu = Dfu::new(bus.interface());
+    #[cfg(not(feature = "flash-kira"))]
+    let mut staging = [0; 4096];
+    #[cfg(not(feature = "flash-kira"))]
+    let mut dfu = Dfu::new(bus.interface(), &mut staging);
+    #[cfg(feature = "flash-kira")]
+    let mut dfu = Dfu::new(bus.interface(), persistent::staging());
     let mut usb = UsbDeviceBuilder::new(&bus, UsbVidPid(0x308f, 0x0012))
         .product(PRODUCT)
         .max_packet_size_0(64)
@@ -117,22 +140,24 @@ fn main() -> ! {
     usb.force_reset().unwrap();
     loop {
         usb.poll(&mut [&mut dfu]);
-        #[cfg(not(feature = "usb-install-smoke"))]
+        #[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
         dfu.poll_download(dfu::verify_staged);
         #[cfg(feature = "usb-install-smoke")]
         dfu.poll_download(install_staged);
+        #[cfg(feature = "flash-kira")]
+        dfu.poll_download(persistent::install);
     }
 }
 
 #[cfg(feature = "usb-install-smoke")]
 fn install_staged(header: &[u8; kiibohd_bootloader::MANIFEST_SIZE], staging: &[u8]) -> bool {
     use kiibohd_bootloader::{journal::Journal, update};
-    use scratch::{END, Installed, Metadata, Staged, TEST_IMAGE, erased};
+    use scratch::{END, INSTALLED, METADATA, Staged, TEST_IMAGE, erased};
 
     if !erased(TEST_IMAGE, END - TEST_IMAGE) {
         return false;
     }
-    let mut flash = Installed;
+    let mut flash = INSTALLED;
     let installed = update::install(
         header,
         &PUBLIC_KEY,
@@ -143,7 +168,7 @@ fn install_staged(header: &[u8; kiibohd_bootloader::MANIFEST_SIZE], staging: &[u
     );
     let verified = installed.is_ok_and(|vectors| {
         update::verify_boot(
-            &mut Journal::new(Metadata),
+            &mut Journal::new(METADATA),
             &PUBLIC_KEY,
             &LAYOUT,
             &mut flash,

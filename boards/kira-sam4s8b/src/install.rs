@@ -9,12 +9,13 @@ use kiibohd_bootloader::{
 };
 use panic_halt as _;
 
+mod flash;
 #[path = "../../sam4s/handoff.rs"]
 mod handoff;
 mod install_fixture;
 
 mod scratch;
-use scratch::{END, Installed, LAYOUT, Metadata, Staged, TEST_IMAGE, erased};
+use scratch::{END, INSTALLED, LAYOUT, METADATA, Staged, TEST_IMAGE, erased};
 
 #[unsafe(no_mangle)]
 static mut KIRA_INSTALL_RESULT: u32 = 0;
@@ -26,7 +27,7 @@ fn run() -> u32 {
     let key: &PublicKey = install_fixture::KEY[1..].try_into().unwrap();
     let mut tampered = install_fixture::IMAGE;
     tampered[12] ^= 1;
-    let mut flash = Installed;
+    let mut flash = INSTALLED;
     let bad = update::install(
         &install_fixture::MANIFEST,
         key,
@@ -49,7 +50,7 @@ fn run() -> u32 {
         &mut Staged(&install_fixture::IMAGE),
         &mut flash,
     );
-    let boot = update::verify_boot(&mut Journal::new(Metadata), key, &LAYOUT, &mut flash);
+    let boot = update::verify_boot(&mut Journal::new(METADATA), key, &LAYOUT, &mut flash);
     if let (Ok(installed), Ok(verified)) = (install, boot)
         && installed == verified
     {

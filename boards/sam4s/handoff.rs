@@ -9,6 +9,7 @@ use kiibohd_bootloader::BootVectors;
 /// The application vector table and reset code must already be authenticated,
 /// mapped at the supplied base, and safe to execute. The caller must stop
 /// peripherals that could continue operating after the handoff.
+#[allow(dead_code)]
 pub unsafe fn jump(
     vector_base: u32,
     vectors: BootVectors,
@@ -19,18 +20,19 @@ pub unsafe fn jump(
             vectors.stack_pointer,
             vectors.reset_handler,
             vector_base,
-            callback,
+            callback as usize,
         )
     }
 }
 
+/// Boot a verified application with reset-state interrupt masking and no callback.
+#[allow(dead_code)]
+pub unsafe fn boot(vector_base: u32, vectors: BootVectors) -> ! {
+    unsafe { branch(vectors.stack_pointer, vectors.reset_handler, vector_base, 0) }
+}
+
 #[unsafe(naked)]
-unsafe extern "C" fn branch(
-    _stack: u32,
-    _entry: u32,
-    _vector_base: u32,
-    _callback: extern "C" fn(u32, u32) -> !,
-) -> ! {
+unsafe extern "C" fn branch(_stack: u32, _entry: u32, _vector_base: u32, _callback: usize) -> ! {
     naked_asm!(
         "cpsid i",
         "ldr r12, =0xe000e010", // SysTick CSR
@@ -57,6 +59,7 @@ unsafe extern "C" fn branch(
         "isb",
         "msr MSP, r4",
         "mov r0, r3",
+        "cpsie i",
         "bx r5",
     )
 }

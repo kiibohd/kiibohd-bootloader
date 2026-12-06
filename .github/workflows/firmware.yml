@@ -55,6 +55,11 @@ jobs:
             artifact: kira-sam4s8b-usb-install
             manifest: boards/kira-sam4s8b/Cargo.toml
             flags: '--features usb-install-smoke'
+          - binary: kira-sam4s8b-dfu
+            artifact: kira-sam4s8b-flash-link-test
+            manifest: boards/kira-sam4s8b/Cargo.toml
+            flags: '--features flash-kira'
+            flash_link: true
           - binary: kira-sam4s8b-install
             manifest: boards/kira-sam4s8b/Cargo.toml
             flags: '--features install-smoke'
@@ -66,6 +71,14 @@ jobs:
         with:
           targets: thumbv7em-none-eabi
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-dev
+      - name: Set a disposable key for the Kira flash-link test
+        if: matrix.flash_link
+        run: |
+          set -o pipefail
+          key="$RUNNER_TEMP/kira-ci.sec1"
+          openssl ecparam -name prime256v1 -genkey -noout |
+            openssl ec -pubout -outform DER | tail -c 65 > "$key"
+          echo "KIIBOHD_KIRA_SIGNING_PUBLIC_KEY=$key" >> "$GITHUB_ENV"
       - name: Build and package
         env:
           BINARY: ${{ matrix.binary }}

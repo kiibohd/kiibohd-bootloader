@@ -7,9 +7,8 @@ and has host tests for signed images and update failure handling.
 The attached SAM4S development board was identified as an ATSAM4SD32C
 (CHIPID `0x29a70ee0`) over its onboard J-Link. The target USB connection is
 monitored by a Beagle USB 12. The SAM4SD32C USB DFU diagnostic has been exercised over the Beagle.
-The deployable SAM4S and MK20 flash drivers, startup/handoff code, and
-persistent metadata are still pending.
-This repository does not yet produce a replacement bootloader binary.
+Kira has a flash-linked development candidate that still needs persistent
+hardware qualification. The other board ports are pending.
 
 ## Original C firmware and Rust status
 
@@ -19,7 +18,7 @@ below lists the keyboard targets for this Rust bootloader project.
 
 | Keyboard | Original C application | Original C bootloader | Rust status |
 | --- | --- | --- | --- |
-| Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed USB DFU through scratch-flash install and verification, plus a verified scratch application handoff. Production installation remains pending. |
+| Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed USB DFU through scratch-flash install and verification, plus a verified scratch application handoff. A 16 KiB flash-linked development candidate builds with an explicit signing key. Persistent installation still needs hardware qualification. |
 | K-Type (MK20DX256VLH7) | [K-Type build](https://github.com/kiibohd/controller/blob/master/Keyboards/k-type.bash) | [K-Type bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/ktype.bash) | MK20 USB, flash, and hardware qualification pending. |
 | Infinity 60% and Infinity 60% LED (MK20DX128VLF5) | [Infinity build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity.bash), [Infinity LED build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity_led.bash) | [Infinity bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity.bash), [Infinity LED bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity_led.bash) | MK20 USB, flash, and hardware qualification pending. Check the legacy boot region for the exact variant. |
 
@@ -98,7 +97,8 @@ A `v*` tag runs the same checks, then publishes production binaries and
 `SHA256SUMS` to the GitHub release. The release job requires deployable
 binaries for ATSAM4SD32C, ATSAM4S8B, MK20DX128VLF5, and MK20DX256VLH7.
 Those production targets are pending, so tagging currently stops before
-publication. SRAM diagnostics are available as CI artifacts.
+publication. CI publishes SRAM diagnostics and a Kira flash-link test artifact
+with a disposable key.
 
 ## Kira ATSAM4S8B USB DFU test
 
@@ -117,8 +117,7 @@ Use the same SRAM procedure as for the evaluation board, with MSP set to
 to exercise its Kira-specific fixture. Reset to return to the installed
 firmware. The test uses a separate evaluation key and a 4 KiB SRAM
 staging buffer. The USB scratch installer and SWD handoff test use a separate fixture.
-Both test procedures are in the flashing guide. Production installation
-and boot are pending.
+The flashing guide covers both diagnostics and the flash-linked candidate.
 
 See [flashing and debugging](docs/flash-and-debug.md) for KiCad schematic
 links, the SAM-BA recovery path, and MCU-Link or J-Link development steps.

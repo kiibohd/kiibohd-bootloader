@@ -146,6 +146,49 @@ factory boot region, and still links to SRAM for this test. Reset Kira when the 
 firmware. If a transfer is interrupted during a flash operation, inspect
 the scratch region over SWD before retrying.
 
+### Build the flash-linked Kira candidate
+
+The candidate links the bootloader at `0x00400000` with a 16 KiB limit.
+It accepts signed applications starting at `0x00404000`. The 96 KiB
+application limit matches the SRAM staging buffer, which holds the entire
+payload while signature, digest, and vectors are checked. The two journal
+sectors are `0x0047c000–0x0047dfff`. The final 8 KiB used by the legacy
+configuration stays outside the write range.
+
+Choose a P-256 development signing key first. Export the uncompressed
+65-byte SEC1 public point and pass its path when building.
+
+```sh
+openssl ec -in dev-signing-key.pem -pubout -conv_form uncompressed -outform DER |
+  tail -c 65 > /tmp/kira-dev-public.sec1
+KIIBOHD_KIRA_SIGNING_PUBLIC_KEY=/tmp/kira-dev-public.sec1 DEFMT_LOG=off \
+  cargo build --locked --release --target thumbv7em-none-eabi \
+  --manifest-path boards/kira-sam4s8b/Cargo.toml --features flash-kira \
+  --bin kira-sam4s8b-dfu
+```
+
+The CI flash-link artifact uses a disposable key and serves as a link
+and footprint check. Hardware qualification uses a separately built
+candidate and its matching signed application. Back up the factory flash
+before installing the candidate. It requires its own committed and
+authenticated manifest to boot an application. Entry into DFU uses the
+recessed reset switch, the existing firmware-to-bootloader backup-register
+marker, or recovery after boot verification fails. All of these paths
+apply the same signature policy.
+
+Sign the raw application linked at `0x00404000`, then send the signed
+bundle to the `Kira signed DFU` device.
+
+```sh
+python3 tools/sign-image.py --key dev-signing-key.pem --target 0x4b495241 \
+  --version 1 --address 0x00404000 application.bin kira-signed-update.bin
+dfu-util -d 308f:0012 -p 3-1 -a 0 -D kira-signed-update.bin
+```
+
+Check the final DFU status, then power-cycle Kira to exercise verification
+and boot. Qualification still requires a persistent hardware install,
+power-loss testing, and verification of the recovery and rollback paths.
+
 ### Persistent programming with SWD
 
 1. Confirm the board identity and have the corresponding factory

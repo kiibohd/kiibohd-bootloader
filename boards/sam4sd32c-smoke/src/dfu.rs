@@ -91,7 +91,8 @@ fn main() -> ! {
         pins.dm,
         pins.dp,
     ));
-    let mut dfu = Dfu::new(bus.interface());
+    let mut staging = [0; 4096];
+    let mut dfu = Dfu::new(bus.interface(), &mut staging);
     let mut usb = UsbDeviceBuilder::new(&bus, UsbVidPid(0x308f, 0x0012))
         .product("SAM4SD32C SRAM DFU diagnostic")
         .max_packet_size_0(64)

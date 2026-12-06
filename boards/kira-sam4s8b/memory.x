@@ -1,6 +1,9 @@
+/* The flash-linked build overrides these diagnostic SRAM addresses. */
+PROVIDE(__kira_text_base = 0x20000000);
+PROVIDE(__kira_ram_base = 0x20010000);
+PROVIDE(__kira_ram_size = 64K);
 MEMORY
 {
-  /* SRAM addresses for use with SWD. 16 KiB is the factory boot region. */
-  FLASH (rx) : ORIGIN = 0x20000000, LENGTH = 16K
-  RAM (rwx) : ORIGIN = 0x20010000, LENGTH = 64K
+  FLASH (rx) : ORIGIN = __kira_text_base, LENGTH = 16K
+  RAM (rwx) : ORIGIN = __kira_ram_base, LENGTH = __kira_ram_size
 }
