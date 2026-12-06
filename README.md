@@ -11,6 +11,26 @@ The deployable SAM4S and MK20 flash drivers, startup/handoff code, and
 persistent metadata are still pending.
 This repository does not yet produce a replacement bootloader binary.
 
+## Original C firmware and Rust status
+
+The original keyboard firmware and factory DFU bootloaders live in
+[kiibohd/controller](https://github.com/kiibohd/controller). The scope
+below lists the keyboard targets for this Rust bootloader project.
+
+| Keyboard | Original C application | Original C bootloader | Rust status |
+| --- | --- | --- | --- |
+| Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed SRAM DFU tested via MCU-Link. Persistent install and boot handoff pending. |
+| K-Type (MK20DX256VLH7) | [K-Type build](https://github.com/kiibohd/controller/blob/master/Keyboards/k-type.bash) | [K-Type bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/ktype.bash) | MK20 USB, flash, and hardware qualification pending. |
+| Infinity 60% and Infinity 60% LED (MK20DX128VLF5) | [Infinity build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity.bash), [Infinity LED build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity_led.bash) | [Infinity bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity.bash), [Infinity LED bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity_led.bash) | MK20 USB, flash, and hardware qualification pending. Check the legacy boot region for the exact variant. |
+
+The C releases use a per-session DFU token and allow unsigned images
+through factory recovery. The Rust design authenticates a publisher-signed
+manifest and payload, checks the product and minimum version, and verifies
+the image again before boot. The update formats differ. The Rust
+diagnostics stage only small signed evaluation images in SRAM. For
+application behavior and keymaps, use the linked controller application
+sources.
+
 ## Build and test
 
 ```sh
@@ -97,3 +117,6 @@ Use the same SRAM procedure as for the evaluation board, with MSP set to
 to exercise its Kira-specific fixture. Reset to return to the installed
 firmware. The test uses a separate evaluation key and a 4 KiB SRAM
 staging buffer. Production installation and boot handoff are pending.
+
+See [flashing and debugging](docs/flash-and-debug.md) for KiCad schematic
+links, the SAM-BA recovery path, and MCU-Link or J-Link development steps.

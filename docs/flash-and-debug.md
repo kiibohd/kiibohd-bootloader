@@ -1,0 +1,147 @@
+# Flashing and debugging Kiibohd bootloaders
+
+Use the KiCad project and PCB revision matching your board. Modern KiCad
+can open the legacy `.pro`, `.sch`, and `.kicad_pcb` files. The MCU sheets
+identify the SWD nets, reset switch, reference voltage, and ground.
+[Kiibohd PCB repository](https://github.com/kiibohd/pcb)
+
+| Hardware | probe-rs chip | Bootloader flash start | Schematics |
+| --- | --- | --- | --- |
+| Kira | `ATSAM4S8B` | `0x00400000` | [Kira KiCad](https://github.com/kiibohd/pcb/tree/master/Kira) |
+| SAM4SD32C evaluation board | `ATSAM4SD32C` | `0x00400000` in the normal bank mapping | Use the evaluation board manual and its board revision |
+| K-Type | `MK20DX256VLH7` or the exact name in your probe's target database | `0x00000000` | [K-Type KiCad](https://github.com/kiibohd/pcb/tree/master/K-Type) |
+| Infinity 60% MK20 | `MK20DX128VLF5` or the exact name in your probe's target database | `0x00000000` | [Infinity IC60 KiCad](https://github.com/kiibohd/pcb/tree/master/IC60) |
+
+The current SAM4S Rust artifacts are SRAM diagnostics. Their vectors are
+linked at `0x20000000`. Use the SRAM procedure below. The persistent
+programming procedures apply to a matched factory image or a future
+deployable Rust bootloader ELF linked for flash.
+
+## Recommended development path for all targets
+
+Use a dedicated SWD probe such as MCU-Link in CMSIS-DAP mode or a SEGGER
+J-Link. Connect probe ground, target voltage reference, SWDIO, and SWCLK.
+Connect target nRESET if the board exposes it, to support attaching under
+reset. On the keyboard schematics the signals appear as `SWD_DIO`,
+`SWD_CLK`, and `MCU_RESET`. Power the target using its normal supply
+and match the probe's voltage reference. Check the connector pinout in
+the schematic and PCB view before attaching a cable. On an evaluation
+board with an onboard debugger, use that debugger's USB port for SWD and
+the separate target USB port for DFU. [NXP MCU-Link documentation](https://docs.nxp.com/bundle/LPCXpresso55S36UM/page/topics/onboard_debugger.html)
+
+List available probes and select one explicitly if several are connected.
+
+```sh
+probe-rs list
+probe-rs chip list
+probe-rs info --probe PROBE_SELECTOR --protocol swd --speed 1000
+```
+
+For SAM4S, read the chip ID at `0x400e0740`. Kira's tested ATSAM4S8B
+reported `0x28ac0ae0`; the ATSAM4SD32C evaluation board reported
+`0x29a70ee0`. Check the table against the board and the chip marking
+before using a target-specific image.
+
+```sh
+probe-rs read --chip ATSAM4S8B --probe PROBE_SELECTOR --protocol swd b32 0x400e0740 2
+```
+
+### SRAM debugging with MCU-Link or J-Link
+
+Build the correct diagnostic using the commands in the [README](../README.md),
+then extract the raw bytes and inspect the ARM ELF entry point. Use only the
+SRAM-linked diagnostic for this procedure.
+
+```sh
+arm-none-eabi-objcopy -O binary path/to/diagnostic.elf /tmp/kiibohd-dfu-sram.bin
+arm-none-eabi-readelf -h -l path/to/diagnostic.elf
+probe-rs gdb --chip ATSAM4S8B --probe PROBE_SELECTOR --protocol swd \
+  --reset-halt --gdb-connection-string 127.0.0.1:1338
+```
+
+In another terminal, open GDB with ARM support and the same ELF. Replace
+`ENTRY_FROM_READELF` with the actual entry point.
+
+```gdb
+target extended-remote 127.0.0.1:1338
+restore /tmp/kiibohd-dfu-sram.bin binary 0x20000000
+set $sp = 0x20020000
+set $pc = ENTRY_FROM_READELF
+continue
+```
+
+Kira uses stack top `0x20020000`; the ATSAM4SD32C diagnostic uses
+`0x20028000`. Leaving GDB connected and using `continue` is important
+with probe-rs because detaching can leave the core halted. Run the USB
+qualification in another terminal. On Linux, substitute the actual USB
+port from `dfu-util -l`.
+
+```sh
+python3 tools/qualify-sam4s-dfu.py 3-1
+```
+
+For J-Link Commander, the equivalent steps are `r`, `h`,
+`loadbin /tmp/kiibohd-dfu-sram.bin, 0x20000000`, `wreg MSP, STACK_TOP`,
+`SetPC ENTRY_FROM_READELF`, and `g`. Interrupt or halt the CPU to inspect
+registers and memory. Reset the target to leave the SRAM diagnostic.
+
+### Persistent programming with SWD
+
+1. Confirm the board identity and have the corresponding factory
+   recovery image available. Back up the readable flash and any
+   configuration to retain before replacing the bootloader.
+2. Verify every ELF load segment with `arm-none-eabi-readelf -l`.
+   The image must be linked to that board's bootloader region.
+   Verify the application start separately. In particular, older MK20
+   configurations can use either a 4 KiB or an 8 KiB application offset.
+3. Program and verify the matched flash-linked ELF. With probe-rs, use
+   the exact supported target name. With J-Link Commander, select the
+   device, then use `loadfile` on the matched ELF or HEX and reset. Use a
+   sector-scoped operation to preserve unrelated flash.
+4. Confirm the processor starts from flash and that the expected DFU
+   identity appears when entering recovery. For a provisioned signed
+   bootloader, confirm it rejects a changed image and boots the signed
+   application after reset.
+
+```sh
+probe-rs download --chip TARGET --probe PROBE_SELECTOR --protocol swd \
+  --verify path/to/flash-linked-bootloader.elf
+probe-rs reset --chip TARGET --probe PROBE_SELECTOR --protocol swd
+```
+
+On MK20, SWD is the recommended bootloader replacement path. Check the
+image's Kinetis flash configuration field at `0x400` before programming.
+It affects debug access and recovery. Use the board's exact target
+description and keep a known-good image for that variant.
+[Legacy controller bootloader notes](https://github.com/kiibohd/controller/tree/master/Bootloader)
+
+## SAM4S recovery without a debug probe
+
+SAM4S has a built-in **SAM-BA ROM monitor**. This is the simplest recovery
+path without a dedicated probe if the board exposes its erase/recovery
+mechanism. Use BOSSA or Microchip's SAM-BA tooling over the target USB
+connection. Kira's recessed reset button normally enters the Kiibohd DFU
+bootloader. Entering SAM-BA via the hardware ERASE mechanism is a separate
+operation and can erase the existing bootloader, application, and
+configuration. Check the exact board revision before using the ERASE
+connection. Kira's schematic library labels the MCU signal
+`ERASE/PB12`. [Kira KiCad project](https://github.com/kiibohd/pcb/tree/master/Kira) · [Kiibohd SAM-BA notes](https://kiibohd.github.io/2018/03/17/Engineering-Update-March-2018.html)
+
+1. Save the matching factory recovery image and any readable data first.
+   Enter the ROM monitor using the board's documented ERASE/reset path,
+   then confirm the target's USB serial port.
+2. Run BOSSA's read-only identification command with that port and
+   confirm the chip is the intended SAM4S.
+3. On an erased device, write and verify the matched raw bootloader
+   binary at flash offset zero. Enable boot from flash and reset.
+   If using a factory image that includes the application, confirm the
+   complete image layout before programming.
+
+```sh
+bossac --port /dev/ttyACM0 --info
+bossac --port /dev/ttyACM0 --offset 0 --write --verify --boot=1 --reset bootloader.bin
+```
+
+Use the options supported by your BOSSA build. Once the bootloader runs,
+use its application DFU interface for the matching application image.
+[BOSSA project and supported targets](https://github.com/shumatech/BOSSA)

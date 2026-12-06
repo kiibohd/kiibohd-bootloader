@@ -91,6 +91,7 @@ fn main() -> ! {
         .product("Kira SRAM DFU diagnostic")
         .max_packet_size_0(64)
         .build();
+    usb.force_reset().unwrap();
     loop {
         usb.poll(&mut [&mut dfu]);
         dfu.poll_download();
