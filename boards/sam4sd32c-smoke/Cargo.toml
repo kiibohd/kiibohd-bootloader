@@ -43,3 +43,8 @@ required-features = ["usb-dfu"]
 [[bin]]
 name = "sam4sd32c-smoke"
 path = "src/main.rs"
+
+[[bin]]
+name = "sam4sd32c-flash"
+path = "src/flash.rs"
+required-features = ["usb-dfu"]

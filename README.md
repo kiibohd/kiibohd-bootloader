@@ -55,3 +55,14 @@ can exit successfully even when the device reports an error.
 The diagnostic accepts only the evaluation fixture's signing key. It
 stages at most 4 KiB in SRAM and does not program flash or start the
 downloaded image. Reset the development board to exit the diagnostic.
+
+## SAM4SD32C flash journal test
+
+The `sam4sd32c-flash` binary uses the same SRAM loader procedure as the
+USB diagnostic. It checks that bank 1 addresses `0x005fe000–0x005fffff` are
+erased before writing either of the two scratch erase units. The test
+publishes and reads a pending and committed journal record, erases those
+scratch units, and verifies they are blank again. Read the
+`FLASH_SMOKE_RESULT` symbol via J-Link. A passing result is `4b424c02`.
+Run this only on the ATSAM4SD32C development board with that scratch region
+available. The test leaves the installed application and bootloader alone.
