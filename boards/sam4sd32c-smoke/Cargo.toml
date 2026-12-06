@@ -1,0 +1,16 @@
+[package]
+name = "sam4sd32c-smoke"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cortex-m-rt = { version = "0.7", features = ["set-vtor"] }
+kiibohd-bootloader = { path = "../.." }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
+panic-halt = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"

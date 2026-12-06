@@ -20,3 +20,12 @@ cargo check --locked --target thumbv7em-none-eabi
 The Cortex-M4 target check compiles the portable core. Board builds and
 physical qualification are separate. See the [update design and legacy
 review](docs/update-security.md) for port requirements and test cases.
+
+## SAM4SD32C SRAM test
+
+Run `tools/run-sam4sd32c-smoke.sh` with the evaluation board's J-Link
+connected, the Rust Cortex-M4 target installed, and J-Link Commander
+and ARM binutils on PATH. The script loads a diagnostic into SRAM,
+checks rejection of a changed signature and acceptance of a signed
+image, reads the result via SWD, then resets the board. A passing result
+is `4b424c01`. The fixture's public key is for this test only.
