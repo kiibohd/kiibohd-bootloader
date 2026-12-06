@@ -102,7 +102,7 @@ fn main() -> ! {
     // The bootloader and diagnostics manage the update without the watchdog.
     unsafe { core::ptr::write_volatile(0x400e_1454 as *mut u32, 1 << 15) };
     #[cfg(feature = "flash-kira")]
-    persistent::try_boot(&device.RSTC, &device.GPBR);
+    persistent::try_boot(&device.RSTC, &device.GPBR, &device.UDP);
     let mut clocks = ClockController::new(
         device.PMC,
         &device.SUPC,

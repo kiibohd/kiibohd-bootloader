@@ -7,8 +7,9 @@ and has host tests for signed images and update failure handling.
 The attached SAM4S development board was identified as an ATSAM4SD32C
 (CHIPID `0x29a70ee0`) over its onboard J-Link. The target USB connection is
 monitored by a Beagle USB 12. The SAM4SD32C USB DFU diagnostic has been exercised over the Beagle.
-Kira has a flash-linked development candidate that still needs persistent
-hardware qualification. The other board ports are pending.
+Kira’s flash-linked development candidate has passed signed installation,
+boot, and rollback rejection on hardware. Power-loss qualification and the
+other board ports are pending.
 
 ## Original C firmware and Rust status
 
@@ -18,7 +19,7 @@ below lists the keyboard targets for this Rust bootloader project.
 
 | Keyboard | Original C application | Original C bootloader | Rust status |
 | --- | --- | --- | --- |
-| Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed USB DFU through scratch-flash install and verification, plus a verified scratch application handoff. A 16 KiB flash-linked development candidate builds with an explicit signing key. Persistent installation still needs hardware qualification. |
+| Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed USB DFU through scratch-flash install and verification, plus a verified scratch application handoff. A 16 KiB flash-linked development candidate builds with an explicit signing key. Signed persistent installation, application boot, and rollback rejection verified on Kira. |
 | K-Type (MK20DX256VLH7) | [K-Type build](https://github.com/kiibohd/controller/blob/master/Keyboards/k-type.bash) | [K-Type bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/ktype.bash) | MK20 USB, flash, and hardware qualification pending. |
 | Infinity 60% and Infinity 60% LED (MK20DX128VLF5) | [Infinity build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity.bash), [Infinity LED build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity_led.bash) | [Infinity bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity.bash), [Infinity LED bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity_led.bash) | MK20 USB, flash, and hardware qualification pending. Check the legacy boot region for the exact variant. |
 

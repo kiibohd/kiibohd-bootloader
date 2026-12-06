@@ -107,9 +107,11 @@ USB and flash code are outside this measurement.
 | MK20DX128VLF5 | `0x00001000` |
 | MK20DX256VLH7, including K-Type | `0x00002000` |
 
-The Kira candidate implements these paths with SRAM staging and two
-reserved journal sectors. Validate persistent startup and flash operations
-on Kira before production deployment. Other board ports need their own
+The Kira candidate uses SRAM staging and two reserved journal sectors.
+Hardware qualification passed signed updates in the real application
+partition, tamper rejection, and rejection of an older version after
+installing a newer one. Interrupted flash operations and hardware
+protection still need qualification before production deployment. Other board ports need their own
 memory maps, recovery entry, and persistent USB DFU qualification. With the Beagle attached, qualify power-on, USB DFU
 enumeration, signed install, rejection of unsigned or wrong-board images,
 interruption during writes, rollback rejection, and recovery back to DFU.

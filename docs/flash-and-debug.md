@@ -186,8 +186,19 @@ dfu-util -d 308f:0012 -p 3-1 -a 0 -D kira-signed-update.bin
 ```
 
 Check the final DFU status, then power-cycle Kira to exercise verification
-and boot. Qualification still requires a persistent hardware install,
-power-loss testing, and verification of the recovery and rollback paths.
+and boot. To test tamper and rollback handling, sign two versions of an
+application and pass both raw signed bundles while Kira is in DFU.
+
+```sh
+python3 tools/qualify-sam4s-dfu.py 3-1 --kira-persistent kira-v1.bin kira-v2.bin
+```
+
+This test writes the newer application and raises the persistent version
+floor. Use a newer version at or above the device’s current floor. The
+tool sends a changed copy first, installs the newer signed image, then
+checks that the older signed image is rejected. Reset and verify that the
+application enumerates afterward. Test power loss during flash erase and
+programming separately before releasing a bootloader.
 
 ### Persistent programming with SWD
 
