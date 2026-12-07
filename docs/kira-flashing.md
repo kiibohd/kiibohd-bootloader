@@ -21,10 +21,11 @@ cannot verify production updates.
 
 Install Python 3.10 or newer and `dfu-util` 0.11 or newer. In a Python
 virtual environment, install PyUSB and the signature verification
-package.
+package. HIDAPI supplies the runtime HID-IO connection for USB-only
+reflash.
 
 ```sh
-python -m pip install pyusb cryptography
+python -m pip install pyusb cryptography hidapi
 ```
 
 Use `python3` where that is the name of your Python executable. Put
@@ -77,6 +78,28 @@ sharing the key.
 ```sh
 python tools/sign-image.py --key release-key.pem --target 0x4b495241 --version 1 --address 0x00404000 kira-rmk.bin kira-rmk-signed.bin
 ```
+
+## Reflash a running RMK keyboard over USB
+
+After installing the current Rust loader, use this command for updates
+from running RMK. The tool sends HID-IO FlashMode, waits for signed DFU,
+downloads the signed application, and sends DFU_DETACH to reboot. The
+loader accepts that reboot request only after the session commits a
+verified update. The tool waits for the keyboard’s original USB serial
+number to reappear.
+
+```sh
+python tools/flash-kira.py reflash kira-rmk-signed.bin
+```
+
+Leave the SWD ribbon off for normal use and application updates. Use it
+for bootloader replacement, debugging, and recovery that needs SWD. If
+the application cannot enter DFU, use the recessed reset switch to enter
+signed DFU, then run the `dfu` and `reboot` commands.
+
+The Kira **DFU** custom keycode can be assigned in Vial. Pressing that key
+enters DFU, as does Escape while holding Right Ctrl + Right Shift on the
+factory map. For unattended updates, use the HID-IO `reflash` command.
 
 ## Install the current Rust loader over SWD
 
@@ -133,6 +156,8 @@ a 161,472-byte RMK application. The same bytes were installed through
 signed DFU after SWD migration. SWD readback matched the application
 after both updates. Each loader booted the application and Vial
 responded over USB. The migration preserved both settings ranges.
+An installed RMK build also completed a second signed update using
+`reflash` and answered Vial again, with no SWD commands or physical reset.
 
 Run `python tools/test_flash_kira.py` for host-side checks covering
 image formats, signatures, retries, and backup ordering. CI schedules

@@ -145,6 +145,12 @@ fn main() -> ! {
     loop {
         usb.poll(&mut [&mut dfu]);
         dfu.poll_download();
+        #[cfg(feature = "flash-kira")]
+        if dfu.reboot_requested() {
+            // Give the status packet for DFU_DETACH time to leave endpoint zero.
+            cortex_m::asm::delay(1_200_000);
+            cortex_m::peripheral::SCB::sys_reset();
+        }
     }
 }
 

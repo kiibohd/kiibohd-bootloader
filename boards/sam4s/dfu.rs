@@ -18,6 +18,8 @@ const ERR_FILE: u8 = 2;
 const ERR_STALLED_PACKET: u8 = 15;
 
 pub trait Target {
+    const REBOOT_AFTER_DETACH: bool = false;
+
     fn minimum_version(&self) -> Option<u32> {
         Some(0)
     }
@@ -63,6 +65,8 @@ pub struct Dfu<T> {
     packet: [u8; TRANSFER],
     state: u8,
     status: u8,
+    committed: bool,
+    reboot: bool,
 }
 
 impl<T: Target> Dfu<T> {
@@ -75,6 +79,8 @@ impl<T: Target> Dfu<T> {
             packet: [0; TRANSFER],
             state: DFU_IDLE,
             status: 0,
+            committed: false,
+            reboot: false,
         }
     }
 
@@ -84,6 +90,12 @@ impl<T: Target> Dfu<T> {
         self.target.reset();
         self.state = DFU_IDLE;
         self.status = 0;
+        self.committed = false;
+    }
+
+    #[allow(dead_code)]
+    pub fn reboot_requested(&self) -> bool {
+        self.reboot
     }
 
     pub fn poll_download(&mut self) {
@@ -98,6 +110,7 @@ impl<T: Target> Dfu<T> {
                 .is_some_and(|download| self.target.finish(download));
             if verified {
                 self.reset_session();
+                self.committed = true;
             } else {
                 self.fail(ERR_FILE);
             }
@@ -131,6 +144,7 @@ impl<T: Target> Dfu<T> {
         self.state = ERROR;
         self.status = status;
         self.pending = None;
+        self.committed = false;
         self.download = None;
         self.target.reset();
     }
@@ -175,10 +189,16 @@ impl<B: UsbBus, T: Target> UsbClass<B> for Dfu<T> {
             return;
         }
         match request.request {
+            0 if T::REBOOT_AFTER_DETACH && self.committed && request.length == 0 => {
+                if transfer.accept().is_ok() {
+                    self.reboot = true;
+                }
+            }
             1 if matches!(self.state, DFU_IDLE | DOWNLOAD_IDLE)
                 && self.pending.is_none()
                 && transfer.data().len() <= TRANSFER =>
             {
+                self.committed = false;
                 let data = transfer.data();
                 self.packet[..data.len()].copy_from_slice(data);
                 let pending = (request.value, data.len());

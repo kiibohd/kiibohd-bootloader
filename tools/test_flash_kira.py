@@ -92,6 +92,24 @@ class FlashKiraTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "occupied"):
             flash.check_journal(journal, "factory", 5)
 
+    def test_reflash_enters_dfu_and_waits_for_same_runtime_serial(self):
+        update = self.file("signed.bin", self.bundle)
+        rust = flash.DfuDevice("Kira signed DFU", "signed", 0, "1-2")
+        actions = []
+        with (patch.object(flash.shutil, "which", return_value="dfu-util"),
+              patch.object(flash, "find_dfu", return_value=None),
+              patch.object(flash, "enter_dfu", side_effect=lambda: (actions.append("entry") or "kira")),
+              patch.object(flash, "wait_for_signed_dfu", return_value=rust),
+              patch.object(flash, "download", side_effect=lambda *_: actions.append("download")),
+              patch.object(flash, "reboot_signed", side_effect=lambda: actions.append("reboot")),
+              patch.object(flash, "hidio_devices", side_effect=[
+                  [{"serial_number": "different"}], [{"serial_number": "kira"}],
+              ]) as runtime,
+              patch.object(flash.time, "sleep")):
+            flash.reflash(update)
+        self.assertEqual(actions, ["entry", "download", "reboot"])
+        self.assertEqual(runtime.call_count, 2)
+
     def test_migration_saves_backup_before_programming(self):
         factory = image(flash.FLASH_BASE) + "Kira".encode("utf-16-le")
         original = factory.ljust(flash.FLASH_SIZE, b"\xff")

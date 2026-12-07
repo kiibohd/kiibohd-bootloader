@@ -89,6 +89,8 @@ impl Streaming {
 }
 
 impl crate::dfu::Target for Streaming {
+    const REBOOT_AFTER_DETACH: bool = true;
+
     fn minimum_version(&self) -> Option<u32> {
         match Journal::new(METADATA).state().ok()? {
             State::Recovery { minimum_version }

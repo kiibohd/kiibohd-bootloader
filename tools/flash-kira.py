@@ -80,6 +80,67 @@ def require_dfu(*kinds):
     return device
 
 
+def hidio_devices():
+    import hid
+    return [
+        device for device in hid.enumerate(VID, 0x0013)
+        if (device.get("usage_page"), device.get("usage")) == (0xFF1C, 0x1100)
+    ]
+
+
+def enter_dfu():
+    import hid
+    devices = hidio_devices()
+    if len(devices) != 1:
+        raise ValueError("Connect one running Kira with a HID-IO interface.")
+    device = hid.device()
+    try:
+        device.open_path(devices[0]["path"])
+        request = b"\x00\x00\x02\x16\x00".ljust(65, b"\x00")
+        if device.write(request) != len(request):
+            raise ValueError("Kira did not receive the complete HID-IO FlashMode request.")
+        if bytes(device.read(64, 2000))[:6] != b"\x20\x04\x16\x00\x00\x00":
+            raise ValueError("Kira did not acknowledge HID-IO FlashMode.")
+    finally:
+        device.close()
+    return devices[0].get("serial_number")
+
+
+def reboot_signed():
+    import usb.core
+    import usb.util
+
+    dfu = require_dfu("signed")
+    (device,) = usb.core.find(find_all=True, idVendor=VID, idProduct=PID)
+    try:
+        # DFU_DETACH is accepted by the new loader only after this session commits
+        # a signed update. The control reply is sent before the MCU resets.
+        device.ctrl_transfer(0x21, 0, 1000, dfu.interface, timeout=2000)
+    finally:
+        usb.util.dispose_resources(device)
+
+
+def reflash(path):
+    kind, image = read_update(path)
+    if kind != "signed":
+        raise ValueError("USB-only reflash requires a signed application bundle.")
+    if shutil.which("dfu-util") is None:
+        raise ValueError("Install dfu-util and put it on PATH.")
+    if find_dfu() is not None:
+        raise ValueError("A Kira is already in DFU. Connect one running Kira for USB-only reflash.")
+
+    serial = enter_dfu()
+    download(wait_for_signed_dfu(None), image)
+    reboot_signed()
+    until = time.monotonic() + 25
+    while time.monotonic() < until:
+        if any(d.get("serial_number") == serial for d in hidio_devices()):
+            print("Kira rebooted into its USB application.")
+            return
+        time.sleep(0.25)
+    raise ValueError("The signed update was downloaded, but Kira’s USB application did not return.")
+
+
 def read_image(path, limit):
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
@@ -263,6 +324,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("identify", help="identify the one Kira currently in DFU mode")
+    sub.add_parser("reboot", help="boot a signed update committed in the current DFU session")
+    unattended = sub.add_parser("reflash", help="enter DFU, flash a signed bundle and reboot over USB only")
+    unattended.add_argument("image", type=Path)
     dfu = sub.add_parser("dfu", help="flash a raw application on factory DFU or a signed bundle on Rust DFU")
     dfu.add_argument("image", type=Path)
     swd = sub.add_parser("migrate", help="back up Kira, install the signed loader and flash the application")
@@ -274,6 +338,13 @@ def main():
     swd.add_argument("--backup-only", action="store_true", help="validate all inputs and save a read-only backup")
     args = parser.parse_args()
     try:
+        if args.action == "reboot":
+            reboot_signed()
+            print("Kira accepted the reboot request.")
+            return
+        if args.action == "reflash":
+            reflash(args.image)
+            return
         if args.action == "identify":
             device = require_dfu("factory", "factory-secure", "signed")
             print(f"{device.product} ({device.kind}), interface {device.interface}, port {device.path or 'unavailable'}")
