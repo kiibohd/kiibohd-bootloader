@@ -2,7 +2,7 @@ name: Bootloader CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, kira/single-slot-dfu]
     tags: ['v*']
   pull_request:
 
@@ -51,7 +51,7 @@ jobs:
     strategy:
       matrix:
         include:
-          # Add deployable board targets here with bootloader- binary names.
+          # These build and link checks produce qualification artifacts.
           - binary: sam4sd32c-smoke
             manifest: boards/sam4sd32c-smoke/Cargo.toml
             flags: ''
@@ -109,34 +109,49 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [coverage, build]
+    needs: [coverage, build, kira-flashing-tool]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      DEFMT_LOG: 'off'
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          path: release
-          merge-multiple: true
-      - name: Publish the complete production set
+          targets: thumbv7em-none-eabi
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-dev
+      - name: Compile Kira with the release public key
+        env:
+          RELEASE_PUBLIC_KEY: ${{ vars.KIRA_RELEASE_PUBLIC_KEY_HEX }}
+          KIIBOHD_KIRA_SIGNING_PUBLIC_KEY: ${{ runner.temp }}/kira-release.sec1
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          key = bytes.fromhex(os.environ["RELEASE_PUBLIC_KEY"])
+          if len(key) != 65 or key[0] != 4:
+              raise SystemExit("Configure KIRA_RELEASE_PUBLIC_KEY_HEX with an uncompressed P-256 public point.")
+          Path(os.environ["KIIBOHD_KIRA_SIGNING_PUBLIC_KEY"]).write_bytes(key)
+          PY
+          cargo build --locked --release --target thumbv7em-none-eabi --target-dir target/release-kira \
+            --manifest-path boards/kira-sam4s8b/Cargo.toml --features flash-kira --bin kira-sam4s8b-dfu
+          mkdir -p release
+          arm-none-eabi-objcopy -O binary target/release-kira/thumbv7em-none-eabi/release/kira-sam4s8b-dfu release/bootloader-kira-sam4s8b.bin
+          test "$(wc -c < release/bootloader-kira-sam4s8b.bin)" -le 16384
+          cp "$KIIBOHD_KIRA_SIGNING_PUBLIC_KEY" release/kira-release.sec1
+          cp tools/flash-kira.py release/flash-kira.py
+      - name: Publish deployable bootloader
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           cd release
-          assets=()
-          for device in sam4sd32c sam4s8b mk20dx128vlf5 mk20dx256vlh7; do
-            asset="bootloader-$device.bin"
-            if [[ ! -s "$asset" ]]; then
-              echo "::error::Missing deployable $asset. SRAM diagnostics are ineligible for release."
-              exit 1
-            fi
-            assets+=("$asset")
-          done
+          assets=(bootloader-kira-sam4s8b.bin kira-release.sec1 flash-kira.py)
           sha256sum "${assets[@]}" > SHA256SUMS
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${assets[@]}" SHA256SUMS
+            gh release upload "$TAG" --clobber "${assets[@]}" SHA256SUMS
           else
             gh release create "$TAG" --verify-tag --generate-notes "${assets[@]}" SHA256SUMS
           fi

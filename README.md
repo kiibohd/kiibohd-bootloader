@@ -125,3 +125,13 @@ The flashing guide covers both diagnostics and the flash-linked candidate.
 
 See [flashing and debugging](docs/flash-and-debug.md) for KiCad schematic
 links, the SAM-BA recovery path, and MCU-Link or J-Link development steps.
+
+## Releases
+
+Push a `vX.Y.Z` tag to build and publish the deployable Kira bootloader,
+its public key, the flashing tool, and checksums. Set the GitHub repository
+variable `KIRA_RELEASE_PUBLIC_KEY_HEX` to the hex encoding of the
+uncompressed 65-byte SEC1 P-256 public point. Keep the matching private
+key offline and use it to sign RMK application bundles. The CI link test
+uses a disposable key. SAM4SD32C diagnostic images are available as CI
+artifacts. MK20 production binaries will be added when implemented.
