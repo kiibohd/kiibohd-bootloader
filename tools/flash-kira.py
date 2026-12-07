@@ -207,8 +207,9 @@ def check_journal(journal, kind, image_version):
 
     records = []
     for offset in (0, 4096):
-        record = journal[offset:offset + 148]
-        if record[144:] != bytes(4):
+        # SAM4S stores the publication marker on its own 512-byte page.
+        record = journal[offset:offset + 144]
+        if journal[offset + 512:offset + 516] != bytes(4):
             continue
         magic, sequence, state, floor, version = struct.unpack_from("<4sIIII", record)
         checksum, = struct.unpack_from("<I", record, 140)

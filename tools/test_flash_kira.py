@@ -84,8 +84,8 @@ class FlashKiraTest(unittest.TestCase):
 
     def test_existing_journal_preserves_rollback_floor(self):
         body = struct.pack("<4sIIII", b"KJR1", 1, 0x52445901, 5, 5) + bytes(120)
-        record = body + struct.pack("<II", flash.crc32(body), 0)
-        journal = record.ljust(8192, b"\xff")
+        record = body + struct.pack("<I", flash.crc32(body))
+        journal = (record.ljust(512, b"\xff") + bytes(4)).ljust(8192, b"\xff")
         flash.check_journal(journal, "signed", 5)
         with self.assertRaisesRegex(ValueError, "cannot accept"):
             flash.check_journal(journal, "signed", 4)
