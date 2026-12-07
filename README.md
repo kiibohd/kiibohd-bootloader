@@ -1,5 +1,7 @@
 # Kiibohd bootloader
 
+[Flash or migrate a Kira on Windows, Linux, or macOS](docs/kira-flashing.md)
+
 Rust firmware-update and boot-verification core for Kiibohd SAM4S and MK20
 keyboards. The current crate builds without an allocator or standard library
 and has host tests for signed images and update failure handling.
