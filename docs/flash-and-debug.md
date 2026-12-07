@@ -149,11 +149,14 @@ the scratch region over SWD before retrying.
 ### Build the flash-linked Kira candidate
 
 The candidate links the bootloader at `0x00400000` with a 16 KiB limit.
-It accepts signed applications starting at `0x00404000`. The 96 KiB
-application limit matches the SRAM staging buffer, which holds the entire
-payload while signature, digest, and vectors are checked. The two journal
-sectors are `0x0047c000–0x0047dfff`. The final 8 KiB used by the legacy
-configuration stays outside the write range.
+It accepts up to 472 KiB of signed application data at
+`0x00404000–0x00479fff`. The loader authenticates the manifest and checks the
+version floor before either recording a pending update or erasing an application
+sector. It streams data to the application slot using one 512-byte page
+buffer, verifies the SHA-256 digest and vectors from flash, then commits the
+manifest and version together. The reserved ranges are
+`0x0047a000–0x0047bfff` for RMK settings, `0x0047c000–0x0047dfff` for the
+signed journal, and `0x0047e000–0x0047ffff` for legacy settings.
 
 Choose a P-256 development signing key first. Export the uncompressed
 65-byte SEC1 public point and pass its path when building.
@@ -195,10 +198,32 @@ python3 tools/qualify-sam4s-dfu.py 3-1 --kira-persistent kira-v1.bin kira-v2.bin
 
 This test writes the newer application and raises the persistent version
 floor. Use a newer version at or above the device’s current floor. The
-tool sends a changed copy first, installs the newer signed image, then
-checks that the older signed image is rejected. Reset and verify that the
-application enumerates afterward. Test power loss during flash erase and
-programming separately before releasing a bootloader.
+tool tests an invalid signature, a truncated download, a changed payload, a
+valid newer image, and rejection of the older image. Reset and verify that the new application
+enumerates. Once an update starts modifying the application slot, a failed
+transfer leaves the keyboard in signed DFU. Retry the signed bundle from
+block zero. A rejected manifest leaves the installed application intact.
+
+Boot verification runs after the PLL is configured. The loader switches the
+CPU to the main crystal before handing off, since the application may
+reconfigure the PLL. For a reset-to-USB benchmark, use the same signed test
+payload and signing key with the old and new loaders, then run the timing
+tool against each loader.
+
+```sh
+python3 tools/measure-kira-boot.py /sys/bus/usb/devices/3-1 \
+  --probe VID:PID:SERIAL --product 'Kira (bring-up)'
+```
+
+This measurement includes the debugger reset and USB enumeration. A warm
+SWD reset can retain the previous clock configuration. Use a physical power
+cycle and an independent timer to compare cold-start verification itself.
+
+On Kira, a power-cycle comparison of instrumented loaders with the same
+signed 96 KiB image measured 9,431 RTT ticks before the change and 378 ticks
+after it, a 24.9× reduction from loader entry to authenticated handoff
+readiness. This interval ends before the application's USB enumeration.
+The uninstrumented loader also cold-booted a 152,376-byte signed RMK image.
 
 ### Qualify recovery from an interrupted Kira update
 
@@ -214,7 +239,7 @@ of these locations.
   in the ELF disassembly. Metadata writes also use the page programmer.
 - Stop at the call that publishes the ready journal record, after flash
   readback and image verification. The earlier journal publication
-  writes the pending record.
+  writes the pending record before the first erase.
 
 Save the application and both journal slots over SWD before resetting.
 The first case should contain a partial application. The second should

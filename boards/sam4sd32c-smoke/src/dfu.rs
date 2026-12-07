@@ -92,13 +92,16 @@ fn main() -> ! {
         pins.dp,
     ));
     let mut staging = [0; 4096];
-    let mut dfu = Dfu::new(bus.interface(), &mut staging);
+    let mut dfu = Dfu::new(
+        bus.interface(),
+        dfu::Staged::new(&mut staging, dfu::verify_staged),
+    );
     let mut usb = UsbDeviceBuilder::new(&bus, UsbVidPid(0x308f, 0x0012))
         .product("SAM4SD32C SRAM DFU diagnostic")
         .max_packet_size_0(64)
         .build();
     loop {
         usb.poll(&mut [&mut dfu]);
-        dfu.poll_download(dfu::verify_staged);
+        dfu.poll_download();
     }
 }

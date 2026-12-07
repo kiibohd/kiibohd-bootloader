@@ -101,8 +101,6 @@ fn main() -> ! {
     let device = Peripherals::take().unwrap();
     // The bootloader and diagnostics manage the update without the watchdog.
     unsafe { core::ptr::write_volatile(0x400e_1454 as *mut u32, 1 << 15) };
-    #[cfg(feature = "flash-kira")]
-    persistent::try_boot(&device.RSTC, &device.GPBR, &device.UDP);
     let mut clocks = ClockController::new(
         device.PMC,
         &device.SUPC,
@@ -110,6 +108,9 @@ fn main() -> ! {
         MainClock::Crystal12Mhz,
         SlowClock::RcOscillator32Khz,
     );
+    #[cfg(feature = "flash-kira")]
+    persistent::try_boot(&device.RSTC, &device.GPBR, &device.UDP);
+
     let ports = Ports::new(
         (
             device.PIOA,
@@ -129,10 +130,13 @@ fn main() -> ! {
     ));
     #[cfg(not(feature = "flash-kira"))]
     let mut staging = [0; 4096];
-    #[cfg(not(feature = "flash-kira"))]
-    let mut dfu = Dfu::new(bus.interface(), &mut staging);
+    #[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
+    let target = dfu::Staged::new(&mut staging, dfu::verify_staged);
+    #[cfg(feature = "usb-install-smoke")]
+    let target = dfu::Staged::new(&mut staging, install_staged);
     #[cfg(feature = "flash-kira")]
-    let mut dfu = Dfu::new(bus.interface(), persistent::staging());
+    let target = persistent::Streaming::new();
+    let mut dfu = Dfu::new(bus.interface(), target);
     let mut usb = UsbDeviceBuilder::new(&bus, UsbVidPid(0x308f, 0x0012))
         .product(PRODUCT)
         .max_packet_size_0(64)
@@ -140,12 +144,7 @@ fn main() -> ! {
     usb.force_reset().unwrap();
     loop {
         usb.poll(&mut [&mut dfu]);
-        #[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
-        dfu.poll_download(dfu::verify_staged);
-        #[cfg(feature = "usb-install-smoke")]
-        dfu.poll_download(install_staged);
-        #[cfg(feature = "flash-kira")]
-        dfu.poll_download(persistent::install);
+        dfu.poll_download();
     }
 }
 

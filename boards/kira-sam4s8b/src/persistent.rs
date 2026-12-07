@@ -1,13 +1,14 @@
 use atsam4_hal::pac::{GPBR, PMC, RSTC, UDP};
 use kiibohd_bootloader::{
-    Layout, MANIFEST_SIZE,
+    Layout, Manifest,
+    download::CompletedDownload,
     journal::{Journal, State},
     update,
 };
 
 use crate::{
     PUBLIC_KEY,
-    flash::{Installed, Metadata, Staged, UNIT},
+    flash::{Installed, Metadata, UNIT},
 };
 
 #[path = "../../sam4s/handoff.rs"]
@@ -15,22 +16,20 @@ mod handoff;
 
 const APPLICATION: usize = 0x0040_4000;
 const JOURNAL: usize = 0x0047_c000;
-const STAGING_SIZE: usize = 96 * 1024;
-const INSTALLED: Installed<APPLICATION, STAGING_SIZE, JOURNAL> = Installed;
+// RMK settings start here, followed by the signed journal and legacy settings.
+const APPLICATION_END: usize = 0x0047_a000;
+const CAPACITY: usize = APPLICATION_END - APPLICATION;
+type Application = Installed<APPLICATION, CAPACITY, JOURNAL>;
 const METADATA: Metadata<JOURNAL> = Metadata;
 
-const _: () = assert!(APPLICATION + STAGING_SIZE <= JOURNAL);
+const _: () = assert!(APPLICATION_END + 2 * UNIT == JOURNAL && CAPACITY.is_multiple_of(UNIT));
 const _: () = assert!(JOURNAL + 2 * UNIT == 0x0047_e000);
 
 pub const LAYOUT: Layout = Layout {
     target: 0x4b49_5241,
-    application: APPLICATION as u32..(APPLICATION + STAGING_SIZE) as u32,
+    application: APPLICATION as u32..APPLICATION_END as u32,
     stack: 0x2000_0000..0x2002_0000,
 };
-
-pub fn staging() -> &'static mut [u8] {
-    cortex_m::singleton!(: [u8; STAGING_SIZE] = [0; STAGING_SIZE]).unwrap()
-}
 
 pub fn try_boot(reset: &RSTC, backup: &GPBR, udp: &UDP) {
     // Same GPBR marker as the factory bootloader. It requests signed DFU.
@@ -50,7 +49,7 @@ pub fn try_boot(reset: &RSTC, backup: &GPBR, udp: &UDP) {
     if requested || reset_type.is_user_rst() || reset_type.is_wdt_rst() {
         return;
     }
-    let mut flash = INSTALLED;
+    let mut flash: Application = Installed;
     if let Ok(vectors) = update::verify_boot(
         &mut Journal::new(METADATA),
         &PUBLIC_KEY,
@@ -58,6 +57,11 @@ pub fn try_boot(reset: &RSTC, backup: &GPBR, udp: &UDP) {
         &mut flash,
     ) {
         disconnect_usb(udp);
+        // Applications may reconfigure PLLA during startup. Run their entry on
+        // the main crystal while retaining the configured flash wait states.
+        let pmc = unsafe { &*PMC::ptr() };
+        pmc.pmc_mckr.modify(|_, w| w.css().main_clk());
+        while pmc.pmc_sr.read().mckrdy().bit_is_clear() {}
         unsafe { handoff::boot(APPLICATION as u32, vectors) };
     }
 }
@@ -76,24 +80,33 @@ fn disconnect_usb(udp: &UDP) {
     }
 }
 
-pub fn install(header: &[u8; MANIFEST_SIZE], staged: &[u8]) -> bool {
-    let minimum_version = match Journal::new(METADATA).state() {
-        Ok(
+pub struct Streaming(update::InPlace<Application>);
+
+impl Streaming {
+    pub const fn new() -> Self {
+        Self(update::InPlace::new(Installed))
+    }
+}
+
+impl crate::dfu::Target for Streaming {
+    fn minimum_version(&self) -> Option<u32> {
+        match Journal::new(METADATA).state().ok()? {
             State::Recovery { minimum_version }
             | State::BootCandidate {
                 minimum_version, ..
-            },
-        ) => minimum_version,
-        Err(_) => return false,
-    };
-    let mut flash = INSTALLED;
-    update::install(
-        header,
-        &PUBLIC_KEY,
-        &LAYOUT,
-        minimum_version,
-        &mut Staged(staged),
-        &mut flash,
-    )
-    .is_ok()
+            } => Some(minimum_version),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.0.reset();
+    }
+
+    fn write(&mut self, manifest: &Manifest, offset: u32, bytes: &[u8]) -> bool {
+        self.0.write(manifest, offset, bytes).is_ok()
+    }
+
+    fn finish(&mut self, download: CompletedDownload) -> bool {
+        self.0.finish(download, &LAYOUT).is_ok()
+    }
 }

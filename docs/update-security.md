@@ -50,13 +50,13 @@ The signature covers the first 56 bytes using ECDSA P-256 with SHA-256.
 | 24–55 | SHA-256 of exact application bytes |
 | 56–119 | Raw signature `r \|\| s`, 32 big-endian bytes per component |
 
-The portable core authenticates the manifest and complete staged payload
-before permitting an application write. It checks the configured product,
-rollback floor, application partition, and initial stack and reset
-vectors. It then verifies the bytes read from programmed flash before
-calling the commit operation. The DFU block decoder supports a manifest
-split across transfers, validates block order, and hands only bounded
-payload bytes to staging. Boot code must authenticate the persisted
+The portable core authenticates the manifest and checks the product,
+rollback floor, and application range before accepting payload bytes. The
+DFU block decoder handles manifests split across transfers, validates
+block order, and forwards bounded payload bytes to the selected writer.
+Kira uses the in-place writer. It verifies the digest and vectors from
+programmed flash before committing. Staged diagnostics also verify the
+full payload before touching the destination. Boot verifies the committed
 manifest and application bytes again on every boot.
 
 Board implementations must store the commit record and rollback floor
@@ -107,14 +107,16 @@ USB and flash code are outside this measurement.
 | MK20DX128VLF5 | `0x00001000` |
 | MK20DX256VLH7, including K-Type | `0x00002000` |
 
-The Kira candidate uses SRAM staging and two reserved journal sectors.
-Hardware qualification passed signed updates in the real application
-partition, tamper rejection, and rejection of an older version after
-installing a newer one. Debugger resets after the first page and after
-flash verification but before commit both kept Kira in signed DFU and
-preserved the rollback floor. Cutting power during an active flash
-command and configuring hardware protection remain production checks. Other board ports need their own
-memory maps, recovery entry, and persistent USB DFU qualification. With the Beagle attached, qualify power-on, USB DFU
-enumeration, signed install, rejection of unsigned or wrong-board images,
-interruption during writes, rollback rejection, and recovery back to DFU.
-Repeat on Kira and on each MK20 variant before distributing binaries.
+Kira streams updates into one application slot and keeps two reserved
+journal sectors. An invalid manifest leaves the installed image intact.
+Once the loader records a pending update and starts overwriting the slot,
+a reset or transfer failure leaves Kira in signed DFU until a valid image
+is installed. The loader hashes flash readback and checks the boot vectors
+before committing the manifest and raising the rollback floor. Application
+writes stay below the RMK settings partition.
+
+With the Beagle attached, qualify power-on, USB DFU enumeration, signed
+installation, rejection of unsigned or wrong-board images, interruption
+during flash writes, rollback rejection, and recovery back to DFU. Repeat
+on Kira and on each MK20 variant before distributing binaries. Each target
+needs its own flash map and hardware protection qualification.

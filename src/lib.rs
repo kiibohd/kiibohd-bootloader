@@ -414,6 +414,176 @@ mod tests {
         assert_eq!(flash.bytes, data);
     }
 
+    mod streaming {
+        use super::*;
+        use crate::{
+            download::Download,
+            update::{ApplicationFlash, ImageSource, InPlace, InstallError},
+        };
+        use core::cell::{Cell, RefCell};
+
+        struct Slot {
+            bytes: RefCell<[u8; 1025]>,
+            pending: Cell<bool>,
+            ready: Cell<Option<u32>>,
+            corrupt: Cell<bool>,
+        }
+
+        impl Slot {
+            fn new() -> Self {
+                Self {
+                    bytes: RefCell::new([0; 1025]),
+                    pending: Cell::new(false),
+                    ready: Cell::new(Some(2)),
+                    corrupt: Cell::new(false),
+                }
+            }
+        }
+
+        impl ImageSource for &Slot {
+            type Error = ();
+
+            fn read(&mut self, offset: u32, buffer: &mut [u8]) -> Result<(), ()> {
+                let offset = offset as usize;
+                buffer.copy_from_slice(&self.bytes.borrow()[offset..offset + buffer.len()]);
+                Ok(())
+            }
+        }
+
+        impl ApplicationFlash for &Slot {
+            fn begin(&mut self, _: &Manifest) -> Result<(), ()> {
+                self.pending.set(true);
+                self.ready.set(None);
+                Ok(())
+            }
+
+            fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), ()> {
+                assert!(self.pending.get());
+                let offset = offset as usize;
+                assert!(offset.is_multiple_of(512));
+                assert!(!bytes.is_empty() && bytes.len() <= 512);
+                let mut flash = self.bytes.borrow_mut();
+                flash[offset..offset + bytes.len()].copy_from_slice(bytes);
+                if self.corrupt.get() {
+                    flash[offset] ^= 1;
+                }
+                Ok(())
+            }
+
+            fn commit(&mut self, _: &[u8; MANIFEST_SIZE], version: u32) -> Result<(), ()> {
+                assert!(self.pending.replace(false));
+                self.ready.set(Some(version));
+                Ok(())
+            }
+        }
+
+        fn bundle() -> (PublicKey, [u8; MANIFEST_SIZE + 1025]) {
+            let mut bytes = [0xa5; MANIFEST_SIZE + 1025];
+            bytes[MANIFEST_SIZE..MANIFEST_SIZE + 16]
+                .copy_from_slice(&image(0x2002_0000, 0x0040_4009));
+            let (key, wire) = sign(
+                &bytes[MANIFEST_SIZE..],
+                BOARD_LAYOUT.target,
+                3,
+                BOARD_LAYOUT.application.start,
+            );
+            bytes[..MANIFEST_SIZE].copy_from_slice(&wire);
+            (key, bytes)
+        }
+
+        fn install(
+            bytes: &[u8],
+            key: &PublicKey,
+            slot: &Slot,
+        ) -> Result<BootVectors, InstallError<(), ()>> {
+            let mut writer = InPlace::new(slot);
+            let mut download = Download::new(key, &BOARD_LAYOUT, 2);
+            for (block, chunk) in bytes.chunks(64).enumerate() {
+                download
+                    .write_authorized_block(block as u16, chunk, |manifest, offset, data| {
+                        writer.write(manifest, offset, data)
+                    })
+                    .unwrap();
+            }
+            let last_block = bytes.len().div_ceil(64) as u16;
+            writer.finish(download.complete::<()>(last_block).unwrap(), &BOARD_LAYOUT)
+        }
+
+        #[test]
+        fn split_manifest_and_partial_final_page_commit_only_after_flash_readback() {
+            let (key, bytes) = bundle();
+            let slot = Slot::new();
+            install(&bytes, &key, &slot).unwrap();
+            assert_eq!(slot.ready.get(), Some(3));
+            assert!(!slot.pending.get());
+            assert_eq!(&slot.bytes.borrow()[..], &bytes[MANIFEST_SIZE..]);
+        }
+
+        #[test]
+        fn invalid_manifest_leaves_slot_ready_and_interruption_keeps_slot_pending() {
+            let (key, mut bytes) = bundle();
+            let slot = Slot::new();
+            let mut writer = InPlace::new(&slot);
+            let mut download = Download::new(&key, &BOARD_LAYOUT, 4);
+            assert!(
+                download
+                    .write_authorized_block(0, &bytes[..128], |manifest, offset, data| {
+                        writer.write(manifest, offset, data)
+                    })
+                    .is_err()
+            );
+            assert_eq!(slot.ready.get(), Some(2));
+            assert!(!slot.pending.get());
+            bytes[MANIFEST_SIZE - 1] ^= 1;
+            let mut download = Download::new(&key, &BOARD_LAYOUT, 2);
+            assert!(
+                download
+                    .write_authorized_block(0, &bytes[..128], |manifest, offset, data| {
+                        writer.write(manifest, offset, data)
+                    })
+                    .is_err()
+            );
+            assert!(!slot.pending.get());
+
+            bytes[MANIFEST_SIZE - 1] ^= 1;
+            let mut download = Download::new(&key, &BOARD_LAYOUT, 2);
+            download
+                .write_authorized_block(
+                    0,
+                    &bytes[..MANIFEST_SIZE + 512],
+                    |manifest, offset, data| writer.write(manifest, offset, data),
+                )
+                .unwrap();
+            assert!(download.complete::<()>(1).is_err());
+            writer.reset();
+            assert!(slot.pending.get());
+            assert_eq!(slot.ready.get(), None);
+            install(&bytes, &key, &slot).unwrap();
+            assert_eq!(slot.ready.get(), Some(3));
+        }
+
+        #[test]
+        fn corrupt_programming_or_payload_leaves_recovery_pending() {
+            let (key, mut bytes) = bundle();
+            let slot = Slot::new();
+            slot.corrupt.set(true);
+            assert_eq!(
+                install(&bytes, &key, &slot),
+                Err(InstallError::Image(Error::Digest))
+            );
+            assert!(slot.pending.get());
+            assert_eq!(slot.ready.get(), None);
+            slot.corrupt.set(false);
+            bytes[MANIFEST_SIZE + 900] ^= 1;
+            assert_eq!(
+                install(&bytes, &key, &slot),
+                Err(InstallError::Image(Error::Digest))
+            );
+            assert!(slot.pending.get());
+            assert_eq!(slot.ready.get(), None);
+        }
+    }
+
     #[test]
     fn dfu_blocks_can_split_the_manifest_and_stage_only_application_bytes() {
         use download::Download;

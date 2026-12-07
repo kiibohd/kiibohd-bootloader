@@ -1,6 +1,9 @@
 //! Hardware-independent update transaction.
 
-use crate::{BootVectors, Error, Layout, MANIFEST_SIZE, Manifest, PublicKey, journal};
+use crate::{
+    BootVectors, Error, Layout, MANIFEST_SIZE, Manifest, PublicKey, download::CompletedDownload,
+    journal,
+};
 
 const BUFFER_SIZE: usize = 512;
 
@@ -36,6 +39,88 @@ pub enum BootError<Metadata, Flash> {
     Recovery,
     Image(Error),
     Flash(Flash),
+}
+
+/// Streams an authenticated download into the only application slot.
+/// Resetting a started transfer preserves its pending flash journal record.
+pub struct InPlace<F> {
+    flash: F,
+    page: [u8; BUFFER_SIZE],
+    received: u32,
+}
+
+impl<F: ApplicationFlash> InPlace<F> {
+    pub const fn new(flash: F) -> Self {
+        Self {
+            flash,
+            page: [0; BUFFER_SIZE],
+            received: 0,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.received = 0;
+    }
+
+    /// The manifest has already passed signature, bounds, and version checks.
+    pub fn write(
+        &mut self,
+        manifest: &Manifest,
+        offset: u32,
+        mut bytes: &[u8],
+    ) -> Result<(), InstallError<(), F::Error>> {
+        if offset != self.received
+            || bytes.is_empty()
+            || bytes.len() > manifest.length().saturating_sub(offset) as usize
+        {
+            return Err(InstallError::Image(Error::Length));
+        }
+        if offset == 0 {
+            self.flash.begin(manifest).map_err(InstallError::Flash)?;
+        }
+        while !bytes.is_empty() {
+            let used = self.received as usize % BUFFER_SIZE;
+            let count = bytes.len().min(BUFFER_SIZE - used);
+            self.page[used..used + count].copy_from_slice(&bytes[..count]);
+            self.received += count as u32;
+            bytes = &bytes[count..];
+            if used + count == BUFFER_SIZE {
+                self.flash
+                    .write(self.received - BUFFER_SIZE as u32, &self.page)
+                    .map_err(InstallError::Flash)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn finish(
+        &mut self,
+        download: CompletedDownload,
+        layout: &Layout,
+    ) -> Result<BootVectors, InstallError<(), F::Error>> {
+        let manifest = download.manifest;
+        if self.received != manifest.length() {
+            return Err(InstallError::Image(Error::Length));
+        }
+        let used = self.received as usize % BUFFER_SIZE;
+        if used != 0 {
+            self.flash
+                .write(self.received - used as u32, &self.page[..used])
+                .map_err(InstallError::Flash)?;
+        }
+        let mut verifier = manifest.verifier();
+        for (offset, count) in image_chunks(manifest.length()) {
+            let page = &mut self.page[..count];
+            self.flash.read(offset, page).map_err(InstallError::Flash)?;
+            verifier.update(page).map_err(InstallError::Image)?;
+        }
+        let vectors = verifier.finish(layout).map_err(InstallError::Image)?;
+        self.flash
+            .commit(&download.header, manifest.version())
+            .map_err(InstallError::Flash)?;
+        self.reset();
+        Ok(vectors)
+    }
 }
 
 /// Read and verify the committed image before the board executes its vectors.

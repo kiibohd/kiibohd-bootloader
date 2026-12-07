@@ -3,7 +3,10 @@ use atsam4_hal::udp::usb_device::{
     class_prelude::*,
     control::{Recipient, RequestType},
 };
-use kiibohd_bootloader::{MANIFEST_SIZE, download::Download};
+use kiibohd_bootloader::{
+    MANIFEST_SIZE, Manifest,
+    download::{CompletedDownload, Download},
+};
 
 use crate::{LAYOUT, PUBLIC_KEY};
 
@@ -14,22 +17,60 @@ const ERROR: u8 = 10;
 const ERR_FILE: u8 = 2;
 const ERR_STALLED_PACKET: u8 = 15;
 
-pub struct Dfu<'a> {
+pub trait Target {
+    fn minimum_version(&self) -> Option<u32> {
+        Some(0)
+    }
+    fn reset(&mut self) {}
+    fn write(&mut self, manifest: &Manifest, offset: u32, bytes: &[u8]) -> bool;
+    fn finish(&mut self, download: CompletedDownload) -> bool;
+}
+
+#[allow(dead_code)]
+pub struct Staged<'a> {
+    buffer: &'a mut [u8],
+    finalize: fn(&[u8; MANIFEST_SIZE], &[u8]) -> bool,
+}
+
+impl<'a> Staged<'a> {
+    #[allow(dead_code)]
+    pub fn new(buffer: &'a mut [u8], finalize: fn(&[u8; MANIFEST_SIZE], &[u8]) -> bool) -> Self {
+        Self { buffer, finalize }
+    }
+}
+
+impl Target for Staged<'_> {
+    fn write(&mut self, _: &Manifest, offset: u32, bytes: &[u8]) -> bool {
+        let offset = offset as usize;
+        if let Some(destination) = self.buffer.get_mut(offset..offset + bytes.len()) {
+            destination.copy_from_slice(bytes);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn finish(&mut self, download: CompletedDownload) -> bool {
+        (self.finalize)(download.header(), self.buffer)
+    }
+}
+
+pub struct Dfu<T> {
     interface: InterfaceNumber,
     download: Option<Download<'static>>,
-    staging: &'a mut [u8],
+    target: T,
     pending: Option<(u16, usize)>,
     packet: [u8; TRANSFER],
     state: u8,
     status: u8,
 }
 
-impl<'a> Dfu<'a> {
-    pub fn new(interface: InterfaceNumber, staging: &'a mut [u8]) -> Self {
+impl<T: Target> Dfu<T> {
+    pub fn new(interface: InterfaceNumber, target: T) -> Self {
         Self {
             interface,
             download: None,
-            staging,
+            target,
             pending: None,
             packet: [0; TRANSFER],
             state: DFU_IDLE,
@@ -40,11 +81,12 @@ impl<'a> Dfu<'a> {
     fn reset_session(&mut self) {
         self.download = None;
         self.pending = None;
+        self.target.reset();
         self.state = DFU_IDLE;
         self.status = 0;
     }
 
-    pub fn poll_download(&mut self, finalize: impl FnOnce(&[u8; MANIFEST_SIZE], &[u8]) -> bool) {
+    pub fn poll_download(&mut self) {
         let Some((block, count)) = self.pending.take() else {
             return;
         };
@@ -52,8 +94,8 @@ impl<'a> Dfu<'a> {
             let verified = self
                 .download
                 .take()
-                .and_then(|download| download.finish::<()>(block).ok())
-                .is_some_and(|header| finalize(&header, self.staging));
+                .and_then(|download| download.complete::<()>(block).ok())
+                .is_some_and(|download| self.target.finish(download));
             if verified {
                 self.reset_session();
             } else {
@@ -62,18 +104,20 @@ impl<'a> Dfu<'a> {
             return;
         }
 
-        let download = self
+        if self.download.is_none() {
+            let Some(floor) = self.target.minimum_version() else {
+                self.fail(ERR_FILE);
+                return;
+            };
+            self.download = Some(Download::new(&PUBLIC_KEY, &LAYOUT, floor));
+        }
+        let target = &mut self.target;
+        if self
             .download
-            .get_or_insert_with(|| Download::new(&PUBLIC_KEY, &LAYOUT, 0));
-        let staging = &mut self.staging;
-        if download
-            .write_block(block, &self.packet[..count], |offset, data| {
-                let offset = offset as usize;
-                staging
-                    .get_mut(offset..offset + data.len())
-                    .ok_or(())?
-                    .copy_from_slice(data);
-                Ok::<(), ()>(())
+            .as_mut()
+            .unwrap()
+            .write_authorized_block(block, &self.packet[..count], |manifest, offset, data| {
+                target.write(manifest, offset, data).then_some(()).ok_or(())
             })
             .is_ok()
         {
@@ -88,6 +132,7 @@ impl<'a> Dfu<'a> {
         self.status = status;
         self.pending = None;
         self.download = None;
+        self.target.reset();
     }
 
     fn matches(&self, request: &atsam4_hal::udp::usb_device::control::Request) -> bool {
@@ -97,7 +142,7 @@ impl<'a> Dfu<'a> {
     }
 }
 
-impl<B: UsbBus> UsbClass<B> for Dfu<'_> {
+impl<B: UsbBus, T: Target> UsbClass<B> for Dfu<T> {
     fn get_configuration_descriptors(&self, writer: &mut DescriptorWriter) -> UsbResult<()> {
         writer.interface(self.interface, 0xfe, 1, 2)?;
         // Manifestation tolerant, download supported, DFU 1.1.

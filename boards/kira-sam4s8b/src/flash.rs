@@ -145,23 +145,28 @@ impl<const IMAGE: usize, const CAPACITY: usize, const JOURNAL: usize> Applicatio
     for Installed<IMAGE, CAPACITY, JOURNAL>
 {
     fn begin(&mut self, manifest: &Manifest) -> Result<(), Self::Error> {
+        const { assert!(IMAGE.is_multiple_of(UNIT) && CAPACITY.is_multiple_of(UNIT)) };
         if manifest.address() as usize != IMAGE || manifest.length() as usize > CAPACITY {
             return Err(FlashError::Bounds);
         }
         Journal::new(Metadata::<JOURNAL>)
             .begin(manifest.version())
             .map_err(|_| FlashError::Journal)?;
-        let length = (manifest.length() as usize).next_multiple_of(UNIT);
-        for offset in (0..length).step_by(UNIT) {
-            erase_unit(IMAGE + offset)?;
-        }
         Ok(())
     }
 
     fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), Self::Error> {
         let offset = offset as usize;
-        if offset >= CAPACITY || bytes.len() > CAPACITY - offset {
+        if offset >= CAPACITY
+            || !offset.is_multiple_of(PAGE)
+            || bytes.is_empty()
+            || bytes.len() > PAGE.min(CAPACITY - offset)
+        {
             return Err(FlashError::Bounds);
+        }
+        // Limit each DFU block to one sector erase and one page program.
+        if offset.is_multiple_of(UNIT) {
+            erase_unit(IMAGE + offset)?;
         }
         program_page(IMAGE + offset, bytes)
     }
@@ -173,8 +178,10 @@ impl<const IMAGE: usize, const CAPACITY: usize, const JOURNAL: usize> Applicatio
     }
 }
 
+#[cfg(any(feature = "usb-install-smoke", feature = "install-smoke"))]
 pub struct Staged<'a>(pub &'a [u8]);
 
+#[cfg(any(feature = "usb-install-smoke", feature = "install-smoke"))]
 impl ImageSource for Staged<'_> {
     type Error = FlashError;
 

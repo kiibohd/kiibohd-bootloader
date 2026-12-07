@@ -23,6 +23,19 @@ pub struct Download<'a> {
     failed: bool,
 }
 
+/// A complete download whose authenticated manifest has passed framing checks.
+/// The payload still needs verification before it can be committed.
+pub struct CompletedDownload {
+    pub(crate) header: [u8; MANIFEST_SIZE],
+    pub(crate) manifest: Manifest,
+}
+
+impl CompletedDownload {
+    pub fn header(&self) -> &[u8; MANIFEST_SIZE] {
+        &self.header
+    }
+}
+
 impl<'a> Download<'a> {
     pub fn new(key: &'a PublicKey, layout: &'a Layout, minimum_version: u32) -> Self {
         Self {
@@ -46,6 +59,16 @@ impl<'a> Download<'a> {
         bytes: &[u8],
         stage: impl FnOnce(u32, &[u8]) -> Result<(), E>,
     ) -> Result<(), DownloadError<E>> {
+        self.write_authorized_block(block, bytes, |_, offset, data| stage(offset, data))
+    }
+
+    /// Pass the authenticated manifest and payload offset to a direct writer.
+    pub fn write_authorized_block<E>(
+        &mut self,
+        block: u16,
+        bytes: &[u8],
+        write: impl FnOnce(&Manifest, u32, &[u8]) -> Result<(), E>,
+    ) -> Result<(), DownloadError<E>> {
         if self.failed || self.next_block != u32::from(block) || bytes.is_empty() {
             self.failed = true;
             return Err(DownloadError::Block);
@@ -65,11 +88,12 @@ impl<'a> Download<'a> {
         if !data.is_empty() {
             let length =
                 u32::try_from(data.len()).map_err(|_| DownloadError::Image(Error::Length))?;
-            let remaining = self.manifest.unwrap().length() - self.payload_len;
+            let manifest = self.manifest.as_ref().unwrap();
+            let remaining = manifest.length() - self.payload_len;
             if length > remaining {
                 return Err(DownloadError::Image(Error::Length));
             }
-            stage(self.payload_len, data).map_err(DownloadError::Stage)?;
+            write(manifest, self.payload_len, data).map_err(DownloadError::Stage)?;
             self.payload_len += length;
         }
 
@@ -81,15 +105,21 @@ impl<'a> Download<'a> {
     /// Validate the zero-length terminating DNLOAD block before installation.
     /// The returned manifest still needs full staged-image verification.
     pub fn finish<E>(self, block: u16) -> Result<[u8; MANIFEST_SIZE], DownloadError<E>> {
+        Ok(self.complete::<E>(block)?.header)
+    }
+
+    /// Return the authenticated manifest together with its original wire bytes.
+    pub fn complete<E>(self, block: u16) -> Result<CompletedDownload, DownloadError<E>> {
         if self.failed || self.next_block != u32::from(block) {
             return Err(DownloadError::Block);
         }
-        if self
-            .manifest
-            .is_none_or(|image| self.payload_len != image.length())
-        {
+        let manifest = self.manifest.ok_or(DownloadError::Image(Error::Length))?;
+        if self.payload_len != manifest.length() {
             return Err(DownloadError::Image(Error::Length));
         }
-        Ok(self.header)
+        Ok(CompletedDownload {
+            header: self.header,
+            manifest,
+        })
     }
 }

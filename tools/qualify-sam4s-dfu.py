@@ -23,7 +23,7 @@ def kira_bundle(path):
     magic, product, version, address, length = struct.unpack_from("<8sIIII", data)
     if (magic, product, address) != (b"KIIBLD01", 0x4B495241, 0x00404000):
         raise ValueError(f"{path}: expected a signed Kira application bundle")
-    if length != len(data) - 120 or length > 96 * 1024:
+    if length != len(data) - 120 or length > 472 * 1024:
         raise ValueError(f"{path}: unexpected application length")
     return version, data
 
@@ -33,7 +33,7 @@ def main():
     parser.add_argument("port", help="Linux USB port path, such as 3-1")
     parser.add_argument(
         "--kira-persistent", nargs=2, metavar=("OLDER", "NEWER"),
-        help="program NEWER to Kira’s application flash and verify rejection of tampering and rollback",
+        help="program NEWER to Kira’s only application slot and test signed DFU rejection",
     )
     args = parser.parse_args()
     if not re.fullmatch(r"\d+-\d+(?:\.\d+)*", args.port):
@@ -51,7 +51,10 @@ def main():
             if older_version >= newer_version:
                 raise ValueError("OLDER must have a lower signed version than NEWER")
             tampered = valid[:-1] + bytes([valid[-1] ^ 1])
+            bad_signature = valid[:56] + bytes([valid[56] ^ 1]) + valid[57:]
             checks = (
+                ("changed manifest signature rejected", bad_signature, rejected),
+                ("truncated download rejected", valid[:120 + 512], rejected),
                 ("changed payload rejected", tampered, rejected),
                 ("newer signed image installed", valid, accepted),
                 ("older signed image rejected", older, rejected),
@@ -93,8 +96,14 @@ def main():
                     ["dfu-util", "-d", "308f:0012", "-p", args.port, "-a", "0", "-D", str(image)],
                     capture_output=True, text=True, timeout=60,
                 )
-                _, separator, final_response = transfer.stdout.partition("Download done.")
-                if not separator or final_status not in final_response:
+                # Invalid signatures and rollback are rejected during DNLOAD,
+                # before dfu-util reaches its final "Download done." message.
+                statuses = re.findall(r"DFU state\(\d+\) = \w+, status\(\d+\)", transfer.stdout + transfer.stderr, re.I)
+                expected = final_status.lower()
+                passed = bool(statuses) and statuses[-1].lower() == expected
+                if final_status == accepted:
+                    passed = passed and transfer.returncode == 0 and "Download done." in transfer.stdout
+                if not passed:
                     raise ValueError(f"{label}: unexpected DFU result:\n{transfer.stdout}\n{transfer.stderr}")
                 print(label.capitalize() + ".")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
