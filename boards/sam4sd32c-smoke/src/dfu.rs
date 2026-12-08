@@ -5,13 +5,10 @@ use atsam4_hal::{
     clock::{ClockController, MainClock, SlowClock},
     define_pin_map,
     gpio::*,
-    pac::{MATRIX, Peripherals},
-    udp::{
-        UdpBus,
-        usb_device::{
-            bus::UsbBusAllocator,
-            device::{UsbDeviceBuilder, UsbVidPid},
-        },
+    pac::Peripherals,
+    udp::usb_device::{
+        bus::UsbBusAllocator,
+        device::{StringDescriptors, UsbDeviceBuilder, UsbVidPid},
     },
 };
 use kiibohd_bootloader::{Layout, PublicKey};
@@ -53,6 +50,10 @@ static LAYOUT: Layout = Layout {
     stack: 0x2000_0000..0x2002_8000,
 };
 
+#[path = "../../sam4s/control_bus.rs"]
+mod control_bus;
+use control_bus::ControlBus;
+
 #[path = "../../sam4s/dfu.rs"]
 mod dfu;
 use dfu::Dfu;
@@ -85,7 +86,7 @@ fn main() -> ! {
         ),
     );
     let pins = UsbPins::new(ports, &device.MATRIX);
-    let bus = UsbBusAllocator::new(UdpBus::new(
+    let bus = UsbBusAllocator::new(ControlBus::new(
         device.UDP,
         clocks.peripheral_clocks.udp,
         pins.dm,
@@ -97,8 +98,10 @@ fn main() -> ! {
         dfu::Staged::new(&mut staging, dfu::verify_staged),
     );
     let mut usb = UsbDeviceBuilder::new(&bus, UsbVidPid(0x308f, 0x0012))
-        .product("SAM4SD32C SRAM DFU diagnostic")
+        .strings(&[StringDescriptors::default().product("SAM4SD32C SRAM DFU diagnostic")])
+        .unwrap()
         .max_packet_size_0(64)
+        .unwrap()
         .build();
     loop {
         usb.poll(&mut [&mut dfu]);

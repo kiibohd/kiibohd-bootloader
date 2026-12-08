@@ -5,7 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-atsam4-hal = { version = "0.3.1", default-features = false, features = ["atsam4s8b", "usb"] }
+atsam4-hal = { version = "0.6.0", default-features = false, features = ["atsam4s8b", "usb"] }
+cortex-m = "0.7"
 cortex-m-rt = { version = "0.7", features = ["set-vtor"] }
 defmt = "0.3"
 kiibohd-bootloader = { path = "../..", default-features = false, features = ["compact-p256"] }
@@ -18,13 +19,9 @@ lto = true
 opt-level = "z"
 
 [features]
-install-smoke = ["dep:cortex-m"]
-flash-kira = ["dep:cortex-m"]
-usb-install-smoke = ["dep:cortex-m"]
-
-[dependencies.cortex-m]
-version = "0.7"
-optional = true
+install-smoke = []
+flash-kira = []
+usb-install-smoke = []
 
 [[bin]]
 name = "kira-sam4s8b-dfu"

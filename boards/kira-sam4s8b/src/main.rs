@@ -1,16 +1,14 @@
 #![no_std]
 #![no_main]
 
-#[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
-use atsam4_hal::udp::UdpBus;
 use atsam4_hal::{
     clock::{ClockController, MainClock, SlowClock},
     define_pin_map,
     gpio::*,
-    pac::{MATRIX, Peripherals},
+    pac::Peripherals,
     udp::usb_device::{
         bus::UsbBusAllocator,
-        device::{UsbDeviceBuilder, UsbVidPid},
+        device::{StringDescriptors, UsbDeviceBuilder, UsbVidPid},
     },
 };
 use kiibohd_bootloader::{Layout, PublicKey};
@@ -21,8 +19,9 @@ compile_error!("select either the flash-linked bootloader or the SRAM install di
 
 use paste::paste;
 
-#[cfg(any(feature = "usb-install-smoke", feature = "flash-kira"))]
+#[path = "../../sam4s/control_bus.rs"]
 mod control_bus;
+use control_bus::ControlBus;
 #[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
 #[allow(dead_code)]
 mod fixture;
@@ -35,8 +34,6 @@ mod install_fixture;
 mod persistent;
 #[cfg(feature = "usb-install-smoke")]
 mod scratch;
-#[cfg(any(feature = "usb-install-smoke", feature = "flash-kira"))]
-use control_bus::ControlBus as UdpBus;
 
 #[cfg(not(any(feature = "usb-install-smoke", feature = "flash-kira")))]
 const KEY: &[u8; 65] = &fixture::PUBLIC_KEY;
@@ -122,7 +119,7 @@ fn main() -> ! {
         ),
     );
     let pins = UsbPins::new(ports, &device.MATRIX);
-    let bus = UsbBusAllocator::new(UdpBus::new(
+    let bus = UsbBusAllocator::new(ControlBus::new(
         device.UDP,
         clocks.peripheral_clocks.udp,
         pins.dm,
@@ -138,8 +135,10 @@ fn main() -> ! {
     let target = persistent::Streaming::new();
     let mut dfu = Dfu::new(bus.interface(), target);
     let mut usb = UsbDeviceBuilder::new(&bus, UsbVidPid(0x308f, 0x0012))
-        .product(PRODUCT)
+        .strings(&[StringDescriptors::default().product(PRODUCT)])
+        .unwrap()
         .max_packet_size_0(64)
+        .unwrap()
         .build();
     usb.force_reset().unwrap();
     loop {

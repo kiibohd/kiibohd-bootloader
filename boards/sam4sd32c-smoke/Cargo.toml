@@ -18,7 +18,7 @@ opt-level = "z"
 usb-dfu = ["dep:atsam4-hal", "dep:cortex-m", "dep:defmt", "dep:paste"]
 
 [dependencies.atsam4-hal]
-version = "0.3.1"
+version = "0.6.0"
 default-features = false
 features = ["atsam4sd32c", "usb"]
 optional = true
