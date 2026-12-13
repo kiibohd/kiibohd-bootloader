@@ -1,0 +1,27 @@
+[package]
+name = "kiibohd-mk20-dfu"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[features]
+default = ["mk20d5"]
+mk20d5 = ["mk20dx-hal/mk20d5"]
+mk20d7 = ["mk20dx-hal/mk20d7"]
+frdm = ["mk20d5"]
+
+[dependencies]
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7"
+mk20dx-hal = { git = "https://github.com/kiibohd/mk20dx-hal", rev = "8e1e2d7abc0dfdacb4c0811b0668c9a2e5fa43ad", default-features = false, features = ["rt", "critical-section", "usb-endpoints-4"] }
+usb-device = "0.3.3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+[workspace]

@@ -1,0 +1,33 @@
+name: MK20 USB recovery
+
+on:
+  pull_request:
+    paths: ['boards/mk20dx/**', '.github/workflows/mk20-dfu.yml']
+  push:
+    branches: [main]
+    paths: ['boards/mk20dx/**', '.github/workflows/mk20-dfu.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        platform: [mk20d5, mk20d7, frdm]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+      - name: Test image validation
+        if: matrix.platform == 'frdm'
+        run: |
+          rustc --edition 2024 --test boards/mk20dx/src/image.rs -o "$RUNNER_TEMP/mk20-image-tests"
+          "$RUNNER_TEMP/mk20-image-tests"
+      - name: Link within the 8 KiB flash region
+        run: >-
+          cargo build --locked --release --target thumbv7em-none-eabi
+          --manifest-path boards/mk20dx/Cargo.toml
+          --no-default-features --features "${{ matrix.platform }}"
