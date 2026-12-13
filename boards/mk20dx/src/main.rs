@@ -2,6 +2,7 @@
 #![no_main]
 
 mod dfu;
+mod image;
 mod usb;
 
 use cortex_m::peripheral::{scb::VectActive, syst::SystClkSource, SCB};
@@ -84,11 +85,7 @@ pub(crate) fn vector_valid(end: u32) -> bool {
     }
     let stack = unsafe { (APP_START as *const u32).read_volatile() };
     let reset = unsafe { ((APP_START + 4) as *const u32).read_volatile() };
-    stack > RAM_BASE
-        && stack <= RAM_END
-        && stack % 8 == 0
-        && reset & 1 == 1
-        && (APP_START + 8..end).contains(&(reset & !1))
+    image::vectors_valid(stack, reset, RAM_BASE..RAM_END, APP_START + 8..end)
 }
 
 #[cortex_m_rt::entry]

@@ -60,6 +60,12 @@ one cold boot, interrupting a subsequent download, and checking that the
 loader stays in DFU after reset. Verify that a later valid download
 recovers and that the bootloader flash remains unchanged.
 
+On the FRDM-K20D50M, the target enumerated through a Beagle USB 12.
+A 1,124-byte DFU test image crossed the 1 KiB sector boundary, committed,
+and wrote the expected SRAM marker. Clearing the marker and issuing a
+system reset confirmed a second application handoff. Physical keyboard
+qualification and a power-interruption test during flash writes remain.
+
 See [kiibohd/controller](https://github.com/kiibohd/controller/tree/master/Bootloader)
 for the factory C loader and [kiibohd/pcb](https://github.com/kiibohd/pcb)
 for published keyboard schematics.

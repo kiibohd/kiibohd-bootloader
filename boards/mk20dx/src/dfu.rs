@@ -1,6 +1,6 @@
 use mk20dx_hal::flash::{Flash, FlashError, SECTOR_SIZE};
 
-use crate::{vector_valid, APP_START, COMMIT_ADDR};
+use crate::{image::crc_update, vector_valid, APP_START, COMMIT_ADDR};
 
 pub(crate) const BLOCK: usize = 64;
 const MAGIC: u32 = 0x4b323044;
@@ -14,16 +14,6 @@ const DOWNLOAD_IDLE: u8 = 5;
 const MANIFEST_SYNC: u8 = 6;
 const MANIFEST_WAIT_RESET: u8 = 8;
 const ERROR: u8 = 10;
-
-fn crc_update(mut crc: u32, bytes: &[u8]) -> u32 {
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xedb88320 & 0u32.wrapping_sub(crc & 1));
-        }
-    }
-    crc
-}
 
 fn image_matches(end: u32, crc: u32) -> bool {
     if !vector_valid(end) {
