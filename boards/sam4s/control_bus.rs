@@ -36,6 +36,13 @@ impl ControlBus {
         }
     }
 
+    pub(crate) fn set_connected(&self, connected: bool) {
+        self.access(|udp| {
+            udp.txvc
+                .write(|w| w.txvdis().clear_bit().puon().bit(connected))
+        });
+    }
+
     fn access<T>(&self, operation: impl FnOnce(&UDP) -> T) -> T {
         cortex_m::interrupt::free(|cs| operation(self.udp.borrow(cs)))
     }
@@ -215,9 +222,9 @@ impl UsbBus for ControlBus {
     }
 
     fn force_reset(&self) -> Result<()> {
-        self.access(|udp| udp.txvc.write(|w| w.txvdis().clear_bit()));
+        self.set_connected(false);
         asm::delay((get_master_clock_frequency() / 1000).raw());
-        self.access(|udp| udp.txvc.write(|w| w.txvdis().clear_bit().puon().set_bit()));
+        self.set_connected(true);
         Ok(())
     }
 }

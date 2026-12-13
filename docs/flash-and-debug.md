@@ -8,14 +8,14 @@ identify the SWD nets, reset switch, reference voltage, and ground.
 | Hardware | probe-rs chip | Bootloader flash start | Schematics |
 | --- | --- | --- | --- |
 | Kira | `ATSAM4S8B` | `0x00400000` | [Kira KiCad](https://github.com/kiibohd/pcb/tree/master/Kira) |
+| Gemini Dusk/Dawn | `ATSAM4S8B` | `0x00400000` | [Gemini-specific build and SWD procedure](gemini-flashing.md) |
 | SAM4SD32C evaluation board | `ATSAM4SD32C` | `0x00400000` in the normal bank mapping | Use the evaluation board manual and its board revision |
 | K-Type | `MK20DX256VLH7` or the exact name in your probe's target database | `0x00000000` | [K-Type KiCad](https://github.com/kiibohd/pcb/tree/master/K-Type) |
 | Infinity 60% MK20 | `MK20DX128VLF5` or the exact name in your probe's target database | `0x00000000` | [Infinity IC60 KiCad](https://github.com/kiibohd/pcb/tree/master/IC60) |
 
-The current SAM4S Rust artifacts are SRAM diagnostics. Their vectors are
-linked at `0x20000000`. Use the SRAM procedure below. The persistent
-programming procedures apply to a matched factory image or a future
-deployable Rust bootloader ELF linked for flash.
+The SAM4S SRAM diagnostics have vectors linked at `0x20000000`.
+Kira and Gemini also have flash-linked bootloaders at `0x00400000`.
+Match the programming procedure to the ELF address and keyboard.
 
 ## Recommended development path for all targets
 

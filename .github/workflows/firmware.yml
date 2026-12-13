@@ -72,7 +72,12 @@ jobs:
             artifact: kira-sam4s8b-flash-link-test
             manifest: boards/kira-sam4s8b/Cargo.toml
             flags: '--features flash-kira'
-            flash_link: true
+            key_env: KIIBOHD_KIRA_SIGNING_PUBLIC_KEY
+          - binary: kira-sam4s8b-dfu
+            artifact: gemini-sam4s8b-flash-link-test
+            manifest: boards/kira-sam4s8b/Cargo.toml
+            flags: '--features flash-gemini'
+            key_env: KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY
           - binary: kira-sam4s8b-install
             manifest: boards/kira-sam4s8b/Cargo.toml
             flags: '--features install-smoke'
@@ -84,23 +89,29 @@ jobs:
         with:
           targets: thumbv7em-none-eabi
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-dev
-      - name: Set a disposable key for the Kira flash-link test
-        if: matrix.flash_link
+      - name: Set a disposable key for the board flash-link test
+        if: matrix.key_env
+        env:
+          KEY_VARIABLE: ${{ matrix.key_env }}
         run: |
           set -o pipefail
-          key="$RUNNER_TEMP/kira-ci.sec1"
+          key="$RUNNER_TEMP/board-ci.sec1"
           openssl ecparam -name prime256v1 -genkey -noout |
             openssl ec -pubout -outform DER | tail -c 65 > "$key"
-          echo "KIIBOHD_KIRA_SIGNING_PUBLIC_KEY=$key" >> "$GITHUB_ENV"
+          echo "$KEY_VARIABLE=$key" >> "$GITHUB_ENV"
       - name: Build and package
         env:
           BINARY: ${{ matrix.binary }}
           MANIFEST: ${{ matrix.manifest }}
           ARTIFACT: ${{ matrix.artifact || matrix.binary }}
+          KEY_VARIABLE: ${{ matrix.key_env }}
         run: |
           cargo build --locked --release --target thumbv7em-none-eabi --target-dir target/board --manifest-path "$MANIFEST" ${{ matrix.flags }} --bin "$BINARY"
           mkdir -p artifacts
           arm-none-eabi-objcopy -O binary "target/board/thumbv7em-none-eabi/release/$BINARY" "artifacts/$ARTIFACT.bin"
+          if [[ -n "$KEY_VARIABLE" ]]; then
+            test "$(wc -c < "artifacts/$ARTIFACT.bin")" -le 16384
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact || matrix.binary }}
@@ -141,6 +152,25 @@ jobs:
           test "$(wc -c < release/bootloader-kira-sam4s8b.bin)" -le 16384
           cp "$KIIBOHD_KIRA_SIGNING_PUBLIC_KEY" release/kira-release.sec1
           cp tools/flash-kira.py release/flash-kira.py
+      - name: Compile Gemini with the release public key
+        if: vars.GEMINI_RELEASE_PUBLIC_KEY_HEX != ''
+        env:
+          RELEASE_PUBLIC_KEY: ${{ vars.GEMINI_RELEASE_PUBLIC_KEY_HEX }}
+          KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY: ${{ runner.temp }}/gemini-release.sec1
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          key = bytes.fromhex(os.environ["RELEASE_PUBLIC_KEY"])
+          if len(key) != 65 or key[0] != 4:
+              raise SystemExit("Configure GEMINI_RELEASE_PUBLIC_KEY_HEX with an uncompressed P-256 public point.")
+          Path(os.environ["KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY"]).write_bytes(key)
+          PY
+          cargo build --locked --release --target thumbv7em-none-eabi --target-dir target/release-gemini \
+            --manifest-path boards/kira-sam4s8b/Cargo.toml --features flash-gemini --bin kira-sam4s8b-dfu
+          arm-none-eabi-objcopy -O binary target/release-gemini/thumbv7em-none-eabi/release/kira-sam4s8b-dfu release/bootloader-gemini-sam4s8b.bin
+          test "$(wc -c < release/bootloader-gemini-sam4s8b.bin)" -le 16384
+          cp "$KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY" release/gemini-release.sec1
       - name: Publish deployable bootloader
         env:
           GH_TOKEN: ${{ github.token }}
@@ -149,6 +179,9 @@ jobs:
         run: |
           cd release
           assets=(bootloader-kira-sam4s8b.bin kira-release.sec1 flash-kira.py)
+          if [[ -f bootloader-gemini-sam4s8b.bin ]]; then
+            assets+=(bootloader-gemini-sam4s8b.bin gemini-release.sec1)
+          fi
           sha256sum "${assets[@]}" > SHA256SUMS
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" --clobber "${assets[@]}" SHA256SUMS
