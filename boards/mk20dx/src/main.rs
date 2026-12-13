@@ -5,7 +5,7 @@ mod dfu;
 mod image;
 mod usb;
 
-use cortex_m::peripheral::{scb::VectActive, syst::SystClkSource, SCB};
+use cortex_m::peripheral::{SCB, scb::VectActive, syst::SystClkSource};
 use mk20dx_hal::{pac, prelude::*, usb::UsbBus};
 
 #[cfg(all(feature = "mk20d5", feature = "mk20d7"))]

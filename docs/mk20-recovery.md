@@ -17,8 +17,9 @@ reused as an installation of this loader.
 
 | Profile | Flash geometry | Measured loader size | Application range |
 | --- | --- | --- | --- |
-| MK20D5 on FRDM-K20D50M | 128 KiB, 1 KiB sectors | 6,692 bytes | `0x2000–0x1fbff` |
-| MK20D7 | 256 KiB, 2 KiB sectors | 6,696 bytes | `0x2000–0x3f7ff` |
+| MK20D5 on FRDM-K20D50M | 128 KiB, 1 KiB sectors | 6,776 bytes | `0x2000–0x1fbff` |
+| MK20D5 keyboard | 128 KiB, 1 KiB sectors | 6,780 bytes | `0x2000–0x1fbff` |
+| MK20D7 | 256 KiB, 2 KiB sectors | 6,780 bytes | `0x2000–0x3f7ff` |
 
 Both profiles have an 8 KiB link limit. The loader exceeds the historical
 4 KiB limit used by the original Infinity 60% application's linker script.

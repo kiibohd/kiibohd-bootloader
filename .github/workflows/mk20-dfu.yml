@@ -24,7 +24,7 @@ jobs:
       - name: Test image validation
         if: matrix.platform == 'frdm'
         run: |
-          rustc --edition 2021 --test boards/mk20dx/src/image.rs -o "$RUNNER_TEMP/mk20-image-tests"
+          rustc --edition 2024 --test boards/mk20dx/src/image.rs -o "$RUNNER_TEMP/mk20-image-tests"
           "$RUNNER_TEMP/mk20-image-tests"
       - name: Link within the 8 KiB flash region
         run: >-

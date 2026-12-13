@@ -1,6 +1,6 @@
 use mk20dx_hal::flash::{Flash, FlashError, SECTOR_SIZE};
 
-use crate::{image::crc_update, vector_valid, APP_START, COMMIT_ADDR};
+use crate::{APP_START, COMMIT_ADDR, image::crc_update, vector_valid};
 
 pub(crate) const BLOCK: usize = 64;
 const MAGIC: u32 = 0x4b323044;

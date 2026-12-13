@@ -1,12 +1,12 @@
 //! Control-endpoint-only USB device. No application-facing class shares EP0.
 use mk20dx_hal::usb::UsbBus as Mk20Bus;
 use usb_device::{
+    UsbDirection,
     bus::{PollResult, UsbBus},
     endpoint::EndpointType,
-    UsbDirection,
 };
 
-use crate::dfu::{Dfu, BLOCK};
+use crate::dfu::{BLOCK, Dfu};
 
 const OUT: u8 = 0;
 const IN: u8 = 0x80;
