@@ -17,8 +17,8 @@ reused as an installation of this loader.
 
 | Profile | Flash geometry | Measured loader size | Application range |
 | --- | --- | --- | --- |
-| MK20D5 on FRDM-K20D50M | 128 KiB, 1 KiB sectors | 6,772 bytes | `0x2000–0x1fbff` |
-| MK20D7 | 256 KiB, 2 KiB sectors | 6,780 bytes | `0x2000–0x3f7ff` |
+| MK20D5 on FRDM-K20D50M | 128 KiB, 1 KiB sectors | 6,692 bytes | `0x2000–0x1fbff` |
+| MK20D7 | 256 KiB, 2 KiB sectors | 6,696 bytes | `0x2000–0x3f7ff` |
 
 Both profiles have an 8 KiB link limit. The loader exceeds the historical
 4 KiB limit used by the original Infinity 60% application's linker script.
@@ -63,8 +63,27 @@ recovers and that the bootloader flash remains unchanged.
 On the FRDM-K20D50M, the target enumerated through a Beagle USB 12.
 A 1,124-byte DFU test image crossed the 1 KiB sector boundary, committed,
 and wrote the expected SRAM marker. Clearing the marker and issuing a
-system reset confirmed a second application handoff. Physical keyboard
-qualification and a power-interruption test during flash writes remain.
+system reset confirmed a second application handoff. Changing a byte in
+the application while preserving the commit sector returned the target to
+DFU after reset. Restoring the application restored normal handoff.
+The host's dfu-util 0.11 reported successful manifestation before returning
+exit code 74 in its post-download USB reset step. The SRAM marker verified
+the handoff independently.
+
+To reproduce the FRDM handoff, build and download the fixture after
+backing up the target:
+
+```sh
+arm-none-eabi-as -mcpu=cortex-m4 -mthumb -o frdm-handoff.o boards/mk20dx/fixtures/frdm-handoff.S
+arm-none-eabi-ld -Ttext=0x2000 -e 0x2009 -o frdm-handoff.elf frdm-handoff.o
+arm-none-eabi-objcopy -O binary frdm-handoff.elf frdm-handoff.bin
+dfu-util -d cafe:4021 -a 0 -D frdm-handoff.bin
+```
+
+The FRDM should leave DFU. Halt the target via SWD and check for
+`0x4b323044` at `0x20001000`. Read the commit record at `0x0001fc00`
+before resuming. Physical keyboard qualification and a power-interruption
+test during flash writes remain.
 
 See [kiibohd/controller](https://github.com/kiibohd/controller/tree/master/Bootloader)
 for the factory C loader and [kiibohd/pcb](https://github.com/kiibohd/pcb)
