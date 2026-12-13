@@ -9,14 +9,7 @@ use mk20dx_hal::{pac, prelude::*, usb::UsbBus};
 
 #[cfg(all(feature = "mk20d5", feature = "mk20d7"))]
 compile_error!("Select one MK20 family");
-#[cfg(all(feature = "mk20d7", feature = "legacy-4k"))]
-compile_error!("The supported MK20D7 keyboards use an 8 KiB boot region");
-
-pub(crate) const APP_START: u32 = if cfg!(feature = "legacy-4k") {
-    4096
-} else {
-    8192
-};
+pub(crate) const APP_START: u32 = 0x2000;
 pub(crate) const FLASH_END: u32 = if cfg!(feature = "mk20d7") {
     256 * 1024
 } else {
