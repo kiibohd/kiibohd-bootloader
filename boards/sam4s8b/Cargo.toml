@@ -1,5 +1,5 @@
 [package]
-name = "kira-sam4s8b-dfu"
+name = "sam4s8b-dfu"
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -21,10 +21,11 @@ opt-level = "z"
 [features]
 install-smoke = []
 flash-kira = []
+flash-gemini = []
 usb-install-smoke = []
 
 [[bin]]
-name = "kira-sam4s8b-dfu"
+name = "sam4s8b-dfu"
 path = "src/main.rs"
 
 [[bin]]

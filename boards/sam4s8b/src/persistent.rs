@@ -16,22 +16,32 @@ mod handoff;
 
 const APPLICATION: usize = 0x0040_4000;
 const JOURNAL: usize = 0x0047_c000;
-// RMK settings start here, followed by the signed journal and legacy settings.
+// Gemini reserves both RTIC and RMK settings before the signed journal.
+#[cfg(feature = "flash-gemini")]
+const APPLICATION_END: usize = crate::gemini::APP_END;
+#[cfg(not(feature = "flash-gemini"))]
 const APPLICATION_END: usize = 0x0047_a000;
 const CAPACITY: usize = APPLICATION_END - APPLICATION;
 type Application = Installed<APPLICATION, CAPACITY, JOURNAL>;
 const METADATA: Metadata<JOURNAL> = Metadata;
 
-const _: () = assert!(APPLICATION_END + 2 * UNIT == JOURNAL && CAPACITY.is_multiple_of(UNIT));
+const _: () = assert!(CAPACITY.is_multiple_of(UNIT));
+#[cfg(feature = "flash-gemini")]
+const _: () = assert!(APPLICATION_END + 4 * UNIT == JOURNAL);
+#[cfg(not(feature = "flash-gemini"))]
+const _: () = assert!(APPLICATION_END + 2 * UNIT == JOURNAL);
 const _: () = assert!(JOURNAL + 2 * UNIT == 0x0047_e000);
 
 pub const LAYOUT: Layout = Layout {
+    #[cfg(feature = "flash-gemini")]
+    target: crate::gemini::TARGET,
+    #[cfg(not(feature = "flash-gemini"))]
     target: 0x4b49_5241,
     application: APPLICATION as u32..APPLICATION_END as u32,
     stack: 0x2000_0000..0x2002_0000,
 };
 
-pub fn try_boot(reset: &RSTC, backup: &GPBR, udp: &UDP) {
+pub fn try_boot(reset: &RSTC, backup: &GPBR, udp: &UDP, stay_in_dfu: bool) {
     // Same GPBR marker as the factory bootloader. It requests signed DFU.
     let magic = b"\xff\x00\x7fRESET TO LOADER\x7f\x00\xff\x00\x00\x00";
     let (words, _) = magic.as_chunks::<4>();
@@ -46,7 +56,7 @@ pub fn try_boot(reset: &RSTC, backup: &GPBR, udp: &UDP) {
         }
     }
     let reset_type = reset.sr.read().rsttyp();
-    if requested || reset_type.is_user_rst() || reset_type.is_wdt_rst() {
+    if stay_in_dfu || requested || reset_type.is_user_rst() || reset_type.is_wdt_rst() {
         return;
     }
     let mut flash: Application = Installed;

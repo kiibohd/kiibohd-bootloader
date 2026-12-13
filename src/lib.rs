@@ -704,9 +704,35 @@ mod tests {
     }
 
     #[test]
+    fn signed_gemini_update_requires_matching_target_and_preserves_settings_bound() {
+        let layout = Layout {
+            target: crate::gemini::TARGET,
+            application: BOARD_LAYOUT.application.start..crate::gemini::APP_END as u32,
+            stack: BOARD_LAYOUT.stack.clone(),
+        };
+        let data = image(layout.stack.end, layout.application.start + 9);
+        let (key, wire) = sign(&data, layout.target, 2, layout.application.start);
+        let manifest = Manifest::authenticate(&wire, &key, &layout, 0).unwrap();
+        let mut image = manifest.verifier();
+        image.update(&data).unwrap();
+        assert!(image.finish(&layout).is_ok());
+        assert_eq!(
+            Manifest::authenticate(&wire, &key, &BOARD_LAYOUT, 0).unwrap_err(),
+            Error::Target
+        );
+        static OVERSIZE: [u8; crate::gemini::APP_END - 0x0040_4000 + 1] =
+            [0; crate::gemini::APP_END - 0x0040_4000 + 1];
+        let (key, wire) = sign(&OVERSIZE, layout.target, 2, layout.application.start);
+        assert_eq!(
+            Manifest::authenticate(&wire, &key, &layout, 0).unwrap_err(),
+            Error::Bounds
+        );
+    }
+
+    #[test]
     fn kira_fixture_passes_only_the_matching_board_and_public_key() {
         mod kira {
-            include!("../boards/kira-sam4s8b/src/fixture.rs");
+            include!("../boards/sam4s8b/src/fixture.rs");
         }
         let key = kira::PUBLIC_KEY[1..].try_into().unwrap();
         let manifest = Manifest::authenticate(&kira::MANIFEST, key, &BOARD_LAYOUT, 0).unwrap();
@@ -724,3 +750,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "../boards/sam4s/gemini.rs"]
+mod gemini;
