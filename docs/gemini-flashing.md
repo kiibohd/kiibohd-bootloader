@@ -27,15 +27,15 @@ build, keep a disposable private key for signing the test application.
 ```sh
 DEFMT_LOG=off KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY=/absolute/path/gemini.sec1 \
   cargo build --locked --release --target thumbv7em-none-eabi \
-  --target-dir target/gemini --manifest-path boards/kira-sam4s8b/Cargo.toml \
-  --features flash-gemini --bin kira-sam4s8b-dfu
-elf=target/gemini/thumbv7em-none-eabi/release/kira-sam4s8b-dfu
+  --target-dir target/gemini --manifest-path boards/sam4s8b/Cargo.toml \
+  --features flash-gemini --bin sam4s8b-dfu
+elf=target/gemini/thumbv7em-none-eabi/release/sam4s8b-dfu
 arm-none-eabi-readelf -l "$elf"
 arm-none-eabi-objcopy -O binary "$elf" bootloader-gemini-sam4s8b.bin
 test "$(wc -c < bootloader-gemini-sam4s8b.bin)" -le 16384
 ```
 
-Kira and Gemini share the Cargo board harness and have distinct feature
+Kira and Gemini share the `sam4s8b-dfu` build and have distinct feature
 selections, signing targets and public-key inputs. The ELF above is the
 Gemini build. Connect a CMSIS-DAP or J-Link probe using the
 [SWD and recovery guide](flash-and-debug.md). Back up and verify the full

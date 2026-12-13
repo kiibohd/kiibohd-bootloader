@@ -99,7 +99,7 @@ pages stay outside the write range.
 
 ```sh
 DEFMT_LOG=off cargo build --locked --release --target thumbv7em-none-eabi \
-  --manifest-path boards/kira-sam4s8b/Cargo.toml --features install-smoke \
+  --manifest-path boards/sam4s8b/Cargo.toml --features install-smoke \
   --bin kira-sam4s8b-install
 ```
 
@@ -127,8 +127,8 @@ Build the USB diagnostic with the scratch installer enabled:
 
 ```sh
 DEFMT_LOG=off cargo build --locked --release --target thumbv7em-none-eabi \
-  --manifest-path boards/kira-sam4s8b/Cargo.toml --features usb-install-smoke \
-  --bin kira-sam4s8b-dfu
+  --manifest-path boards/sam4s8b/Cargo.toml --features usb-install-smoke \
+  --bin sam4s8b-dfu
 ```
 
 Use the same SRAM loading procedure and Kira MSP as above. This variant
@@ -166,8 +166,8 @@ openssl ec -in dev-signing-key.pem -pubout -conv_form uncompressed -outform DER 
   tail -c 65 > /tmp/kira-dev-public.sec1
 KIIBOHD_KIRA_SIGNING_PUBLIC_KEY=/tmp/kira-dev-public.sec1 DEFMT_LOG=off \
   cargo build --locked --release --target thumbv7em-none-eabi \
-  --manifest-path boards/kira-sam4s8b/Cargo.toml --features flash-kira \
-  --bin kira-sam4s8b-dfu
+  --manifest-path boards/sam4s8b/Cargo.toml --features flash-kira \
+  --bin sam4s8b-dfu
 ```
 
 The CI flash-link artifact uses a disposable key and serves as a link

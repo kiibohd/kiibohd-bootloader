@@ -21,13 +21,13 @@ fn main() {
         println!("cargo:rerun-if-changed={}", key.display());
         println!("cargo:rustc-env=KIIBOHD_BOARD_KEY={}", key.display());
         for (symbol, value) in [
-            ("__kira_text_base", 0x0040_0000),
-            ("__kira_ram_base", 0x2000_0000),
-            ("__kira_ram_size", 128 * 1024),
+            ("__sam4s8b_text_base", 0x0040_0000),
+            ("__sam4s8b_ram_base", 0x2000_0000),
+            ("__sam4s8b_ram_size", 128 * 1024),
         ] {
-            println!("cargo:rustc-link-arg-bin=kira-sam4s8b-dfu=--defsym={symbol}={value}");
+            println!("cargo:rustc-link-arg-bin=sam4s8b-dfu=--defsym={symbol}={value}");
         }
     }
     println!("cargo:rustc-link-arg=-Tlink.x");
-    println!("cargo:rustc-link-arg-bin=kira-sam4s8b-dfu=-Tdefmt.x");
+    println!("cargo:rustc-link-arg-bin=sam4s8b-dfu=-Tdefmt.x");
 }

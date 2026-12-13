@@ -112,7 +112,7 @@ Kira's application starts at `0x00404000`; the diagnostic has the same
 the original bootloader and application flash available.
 
 ```sh
-DEFMT_LOG=off cargo build --locked --release --target thumbv7em-none-eabi   --manifest-path boards/kira-sam4s8b/Cargo.toml
+DEFMT_LOG=off cargo build --locked --release --target thumbv7em-none-eabi   --manifest-path boards/sam4s8b/Cargo.toml
 ```
 
 With the Kira debug cable connected, select ATSAM4S8B in J-Link Commander.

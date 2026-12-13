@@ -61,25 +61,26 @@ jobs:
           - binary: sam4sd32c-flash
             manifest: boards/sam4sd32c-smoke/Cargo.toml
             flags: '--features usb-dfu'
-          - binary: kira-sam4s8b-dfu
-            manifest: boards/kira-sam4s8b/Cargo.toml
+          - binary: sam4s8b-dfu
+            artifact: kira-sam4s8b-dfu
+            manifest: boards/sam4s8b/Cargo.toml
             flags: ''
-          - binary: kira-sam4s8b-dfu
+          - binary: sam4s8b-dfu
             artifact: kira-sam4s8b-usb-install
-            manifest: boards/kira-sam4s8b/Cargo.toml
+            manifest: boards/sam4s8b/Cargo.toml
             flags: '--features usb-install-smoke'
-          - binary: kira-sam4s8b-dfu
+          - binary: sam4s8b-dfu
             artifact: kira-sam4s8b-flash-link-test
-            manifest: boards/kira-sam4s8b/Cargo.toml
+            manifest: boards/sam4s8b/Cargo.toml
             flags: '--features flash-kira'
             key_env: KIIBOHD_KIRA_SIGNING_PUBLIC_KEY
-          - binary: kira-sam4s8b-dfu
+          - binary: sam4s8b-dfu
             artifact: gemini-sam4s8b-flash-link-test
-            manifest: boards/kira-sam4s8b/Cargo.toml
+            manifest: boards/sam4s8b/Cargo.toml
             flags: '--features flash-gemini'
             key_env: KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY
           - binary: kira-sam4s8b-install
-            manifest: boards/kira-sam4s8b/Cargo.toml
+            manifest: boards/sam4s8b/Cargo.toml
             flags: '--features install-smoke'
     env:
       DEFMT_LOG: 'off'
@@ -146,9 +147,9 @@ jobs:
           Path(os.environ["KIIBOHD_KIRA_SIGNING_PUBLIC_KEY"]).write_bytes(key)
           PY
           cargo build --locked --release --target thumbv7em-none-eabi --target-dir target/release-kira \
-            --manifest-path boards/kira-sam4s8b/Cargo.toml --features flash-kira --bin kira-sam4s8b-dfu
+            --manifest-path boards/sam4s8b/Cargo.toml --features flash-kira --bin sam4s8b-dfu
           mkdir -p release
-          arm-none-eabi-objcopy -O binary target/release-kira/thumbv7em-none-eabi/release/kira-sam4s8b-dfu release/bootloader-kira-sam4s8b.bin
+          arm-none-eabi-objcopy -O binary target/release-kira/thumbv7em-none-eabi/release/sam4s8b-dfu release/bootloader-kira-sam4s8b.bin
           test "$(wc -c < release/bootloader-kira-sam4s8b.bin)" -le 16384
           cp "$KIIBOHD_KIRA_SIGNING_PUBLIC_KEY" release/kira-release.sec1
           cp tools/flash-kira.py release/flash-kira.py
@@ -167,8 +168,8 @@ jobs:
           Path(os.environ["KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY"]).write_bytes(key)
           PY
           cargo build --locked --release --target thumbv7em-none-eabi --target-dir target/release-gemini \
-            --manifest-path boards/kira-sam4s8b/Cargo.toml --features flash-gemini --bin kira-sam4s8b-dfu
-          arm-none-eabi-objcopy -O binary target/release-gemini/thumbv7em-none-eabi/release/kira-sam4s8b-dfu release/bootloader-gemini-sam4s8b.bin
+            --manifest-path boards/sam4s8b/Cargo.toml --features flash-gemini --bin sam4s8b-dfu
+          arm-none-eabi-objcopy -O binary target/release-gemini/thumbv7em-none-eabi/release/sam4s8b-dfu release/bootloader-gemini-sam4s8b.bin
           test "$(wc -c < release/bootloader-gemini-sam4s8b.bin)" -le 16384
           cp "$KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY" release/gemini-release.sec1
       - name: Publish deployable bootloader

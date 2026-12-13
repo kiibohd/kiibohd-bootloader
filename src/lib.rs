@@ -732,7 +732,7 @@ mod tests {
     #[test]
     fn kira_fixture_passes_only_the_matching_board_and_public_key() {
         mod kira {
-            include!("../boards/kira-sam4s8b/src/fixture.rs");
+            include!("../boards/sam4s8b/src/fixture.rs");
         }
         let key = kira::PUBLIC_KEY[1..].try_into().unwrap();
         let manifest = Manifest::authenticate(&kira::MANIFEST, key, &BOARD_LAYOUT, 0).unwrap();
