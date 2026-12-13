@@ -16,26 +16,48 @@ mod handoff;
 
 const APPLICATION: usize = 0x0040_4000;
 const JOURNAL: usize = 0x0047_c000;
-// Gemini reserves both RTIC and RMK settings before the signed journal.
+// Gemini and Keystone reserve both RTIC and RMK settings before the signed journal.
 #[cfg(feature = "flash-gemini")]
 const APPLICATION_END: usize = crate::gemini::APP_END;
-#[cfg(not(feature = "flash-gemini"))]
+#[cfg(any(feature = "flash-keystone-fs", feature = "flash-keystone-tkl"))]
+const APPLICATION_END: usize = crate::keystone::APP_END;
+#[cfg(not(any(
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
+)))]
 const APPLICATION_END: usize = 0x0047_a000;
 const CAPACITY: usize = APPLICATION_END - APPLICATION;
 type Application = Installed<APPLICATION, CAPACITY, JOURNAL>;
 const METADATA: Metadata<JOURNAL> = Metadata;
 
 const _: () = assert!(CAPACITY.is_multiple_of(UNIT));
-#[cfg(feature = "flash-gemini")]
+#[cfg(any(
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
+))]
 const _: () = assert!(APPLICATION_END + 4 * UNIT == JOURNAL);
-#[cfg(not(feature = "flash-gemini"))]
+#[cfg(not(any(
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
+)))]
 const _: () = assert!(APPLICATION_END + 2 * UNIT == JOURNAL);
 const _: () = assert!(JOURNAL + 2 * UNIT == 0x0047_e000);
 
 pub const LAYOUT: Layout = Layout {
     #[cfg(feature = "flash-gemini")]
     target: crate::gemini::TARGET,
-    #[cfg(not(feature = "flash-gemini"))]
+    #[cfg(feature = "flash-keystone-fs")]
+    target: crate::keystone::FULLSIZE_TARGET,
+    #[cfg(feature = "flash-keystone-tkl")]
+    target: crate::keystone::TKL_TARGET,
+    #[cfg(not(any(
+        feature = "flash-gemini",
+        feature = "flash-keystone-fs",
+        feature = "flash-keystone-tkl"
+    )))]
     target: 0x4b49_5241,
     application: APPLICATION as u32..APPLICATION_END as u32,
     stack: 0x2000_0000..0x2002_0000,

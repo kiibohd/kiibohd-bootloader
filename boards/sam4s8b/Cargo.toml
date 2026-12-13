@@ -22,6 +22,8 @@ opt-level = "z"
 install-smoke = []
 flash-kira = []
 flash-gemini = []
+flash-keystone-fs = []
+flash-keystone-tkl = []
 usb-install-smoke = []
 
 [[bin]]

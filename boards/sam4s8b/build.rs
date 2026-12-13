@@ -5,6 +5,10 @@ fn main() {
         Some("KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY")
     } else if std::env::var_os("CARGO_FEATURE_FLASH_KIRA").is_some() {
         Some("KIIBOHD_KIRA_SIGNING_PUBLIC_KEY")
+    } else if std::env::var_os("CARGO_FEATURE_FLASH_KEYSTONE_FS").is_some() {
+        Some("KIIBOHD_KEYSTONE_FS_SIGNING_PUBLIC_KEY")
+    } else if std::env::var_os("CARGO_FEATURE_FLASH_KEYSTONE_TKL").is_some() {
+        Some("KIIBOHD_KEYSTONE_TKL_SIGNING_PUBLIC_KEY")
     } else {
         None
     };

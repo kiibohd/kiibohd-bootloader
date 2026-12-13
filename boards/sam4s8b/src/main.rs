@@ -16,9 +16,19 @@ use panic_halt as _;
 
 #[cfg(any(
     all(feature = "flash-kira", feature = "flash-gemini"),
+    all(feature = "flash-kira", feature = "flash-keystone-fs"),
+    all(feature = "flash-kira", feature = "flash-keystone-tkl"),
+    all(feature = "flash-gemini", feature = "flash-keystone-fs"),
+    all(feature = "flash-gemini", feature = "flash-keystone-tkl"),
+    all(feature = "flash-keystone-fs", feature = "flash-keystone-tkl"),
     all(
         feature = "usb-install-smoke",
-        any(feature = "flash-kira", feature = "flash-gemini")
+        any(
+            feature = "flash-kira",
+            feature = "flash-gemini",
+            feature = "flash-keystone-fs",
+            feature = "flash-keystone-tkl"
+        )
     )
 ))]
 compile_error!("select one flash-linked board or the SRAM install diagnostic");
@@ -31,23 +41,35 @@ use control_bus::ControlBus;
 #[cfg(not(any(
     feature = "usb-install-smoke",
     feature = "flash-kira",
-    feature = "flash-gemini"
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
 )))]
 #[allow(dead_code)]
 mod fixture;
 #[cfg(any(
     feature = "usb-install-smoke",
     feature = "flash-kira",
-    feature = "flash-gemini"
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
 ))]
 mod flash;
 #[cfg(feature = "flash-gemini")]
 #[path = "../../sam4s/gemini.rs"]
 mod gemini;
+#[cfg(any(feature = "flash-keystone-fs", feature = "flash-keystone-tkl"))]
+#[path = "../../sam4s/keystone.rs"]
+mod keystone;
 #[cfg(feature = "usb-install-smoke")]
 #[allow(dead_code)]
 mod install_fixture;
-#[cfg(any(feature = "flash-kira", feature = "flash-gemini"))]
+#[cfg(any(
+    feature = "flash-kira",
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
+))]
 mod persistent;
 #[cfg(feature = "usb-install-smoke")]
 mod scratch;
@@ -55,7 +77,9 @@ mod scratch;
 #[cfg(not(any(
     feature = "usb-install-smoke",
     feature = "flash-kira",
-    feature = "flash-gemini"
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
 )))]
 const KEY: &[u8; 65] = &fixture::PUBLIC_KEY;
 #[cfg(feature = "usb-install-smoke")]
@@ -64,7 +88,9 @@ const KEY: &[u8; 65] = &install_fixture::KEY;
 #[cfg(not(any(
     feature = "usb-install-smoke",
     feature = "flash-kira",
-    feature = "flash-gemini"
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
 )))]
 const PRODUCT: &str = "Kira SRAM DFU diagnostic";
 #[cfg(feature = "usb-install-smoke")]
@@ -98,16 +124,33 @@ define_pin_map! {
     pin esc_sense = a26<Input<PullDown>, into_pull_down_input>,
 }
 
-#[cfg(any(feature = "flash-kira", feature = "flash-gemini"))]
+#[cfg(any(
+    feature = "flash-kira",
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
+))]
 const KEY: &[u8; 65] = include_bytes!(env!("KIIBOHD_BOARD_KEY"));
 #[cfg(feature = "flash-kira")]
 const PRODUCT: &str = "Kira signed DFU";
-#[cfg(not(feature = "flash-gemini"))]
+#[cfg(feature = "flash-gemini")]
+const PRODUCT: &str = "Gemini Dusk/Dawn signed DFU";
+#[cfg(feature = "flash-keystone-fs")]
+const PRODUCT: &str = "Keystone FS signed DFU";
+#[cfg(feature = "flash-keystone-tkl")]
+const PRODUCT: &str = "Keystone TKL signed DFU";
+#[cfg(not(any(
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
+)))]
 const USB_PID: u16 = 0x0012;
 #[cfg(feature = "flash-gemini")]
 const USB_PID: u16 = gemini::DFU_PID;
-#[cfg(feature = "flash-gemini")]
-const PRODUCT: &str = "Gemini Dusk/Dawn signed DFU";
+#[cfg(feature = "flash-keystone-fs")]
+const USB_PID: u16 = keystone::FULLSIZE_DFU_PID;
+#[cfg(feature = "flash-keystone-tkl")]
+const USB_PID: u16 = keystone::TKL_DFU_PID;
 
 const PUBLIC_KEY: PublicKey = {
     let mut key = [0; 64];
@@ -121,7 +164,9 @@ const PUBLIC_KEY: PublicKey = {
 #[cfg(not(any(
     feature = "usb-install-smoke",
     feature = "flash-kira",
-    feature = "flash-gemini"
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
 )))]
 static LAYOUT: Layout = Layout {
     target: 0x4b49_5241,
@@ -132,7 +177,12 @@ static LAYOUT: Layout = Layout {
 #[cfg(feature = "usb-install-smoke")]
 static LAYOUT: Layout = scratch::LAYOUT;
 
-#[cfg(any(feature = "flash-kira", feature = "flash-gemini"))]
+#[cfg(any(
+    feature = "flash-kira",
+    feature = "flash-gemini",
+    feature = "flash-keystone-fs",
+    feature = "flash-keystone-tkl"
+))]
 static LAYOUT: Layout = persistent::LAYOUT;
 
 #[path = "../../sam4s/dfu.rs"]
@@ -151,7 +201,52 @@ fn main() -> ! {
         MainClock::Crystal12Mhz,
         SlowClock::RcOscillator32Khz,
     );
-    #[cfg(feature = "flash-kira")]
+    #[cfg(any(feature = "flash-keystone-fs", feature = "flash-keystone-tkl"))]
+    {
+        // Drive all active-LOW P-MOSFET Hall strobes HIGH (protect 300 mA LDO),
+        // park optional solenoid PA16 LOW, and drive PA15 (ISSI SDB / yellow DFU LEDs) LOW.
+        let pioa_strobes = if cfg!(feature = "flash-keystone-fs") {
+            keystone::PIOA_STROBE_MASK_FS
+        } else {
+            keystone::PIOA_STROBE_MASK_TKL
+        };
+        unsafe {
+            device
+                .MATRIX
+                .ccfg_sysio
+                .modify(|r, w| w.bits(r.bits() | keystone::CCFG_SYSIO_PB4_PB5));
+            device
+                .PIOA
+                .per
+                .write_with_zero(|w| w.bits(pioa_strobes | keystone::PIOA_SAFE_LOW_MASK));
+            device.PIOA.sodr.write_with_zero(|w| w.bits(pioa_strobes));
+            device
+                .PIOA
+                .codr
+                .write_with_zero(|w| w.bits(keystone::PIOA_SAFE_LOW_MASK));
+            device
+                .PIOA
+                .oer
+                .write_with_zero(|w| w.bits(pioa_strobes | keystone::PIOA_SAFE_LOW_MASK));
+            device
+                .PIOB
+                .per
+                .write_with_zero(|w| w.bits(keystone::PIOB_STROBE_MASK));
+            device
+                .PIOB
+                .sodr
+                .write_with_zero(|w| w.bits(keystone::PIOB_STROBE_MASK));
+            device
+                .PIOB
+                .oer
+                .write_with_zero(|w| w.bits(keystone::PIOB_STROBE_MASK));
+        }
+    }
+    #[cfg(any(
+        feature = "flash-kira",
+        feature = "flash-keystone-fs",
+        feature = "flash-keystone-tkl"
+    ))]
     persistent::try_boot(&device.RSTC, &device.GPBR, &device.UDP, false);
 
     #[cfg(feature = "flash-gemini")]
@@ -204,22 +299,36 @@ fn main() -> ! {
         pins.dm,
         pins.dp,
     ));
-    #[cfg(not(any(feature = "flash-kira", feature = "flash-gemini")))]
+    #[cfg(not(any(
+        feature = "flash-kira",
+        feature = "flash-gemini",
+        feature = "flash-keystone-fs",
+        feature = "flash-keystone-tkl"
+    )))]
     let mut staging = [0; 4096];
     #[cfg(not(any(
         feature = "usb-install-smoke",
         feature = "flash-kira",
-        feature = "flash-gemini"
+        feature = "flash-gemini",
+        feature = "flash-keystone-fs",
+        feature = "flash-keystone-tkl"
     )))]
     let target = dfu::Staged::new(&mut staging, dfu::verify_staged);
     #[cfg(feature = "usb-install-smoke")]
     let target = dfu::Staged::new(&mut staging, install_staged);
-    #[cfg(any(feature = "flash-kira", feature = "flash-gemini"))]
+    #[cfg(any(
+        feature = "flash-kira",
+        feature = "flash-gemini",
+        feature = "flash-keystone-fs",
+        feature = "flash-keystone-tkl"
+    ))]
     let target = persistent::Streaming::new();
     let mut dfu = Dfu::new(bus.interface(), target);
     let strings = StringDescriptors::default().product(PRODUCT);
     #[cfg(feature = "flash-gemini")]
     let strings = strings.manufacturer("Hexgears");
+    #[cfg(any(feature = "flash-keystone-fs", feature = "flash-keystone-tkl"))]
+    let strings = strings.manufacturer("Input Club");
     let mut usb = UsbDeviceBuilder::new(&bus, UsbVidPid(0x308f, USB_PID))
         .strings(&[strings])
         .unwrap()
@@ -263,7 +372,12 @@ fn main() -> ! {
                 cortex_m::peripheral::SCB::sys_reset();
             }
         }
-        #[cfg(any(feature = "flash-kira", feature = "flash-gemini"))]
+        #[cfg(any(
+            feature = "flash-kira",
+            feature = "flash-gemini",
+            feature = "flash-keystone-fs",
+            feature = "flash-keystone-tkl"
+        ))]
         if dfu.reboot_requested() {
             // Give the status packet for DFU_DETACH time to leave endpoint zero.
             cortex_m::asm::delay(1_200_000);

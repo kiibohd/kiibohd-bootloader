@@ -730,6 +730,46 @@ mod tests {
     }
 
     #[test]
+    fn signed_keystone_updates_isolate_fullsize_tkl_and_preserve_settings_bounds() {
+        for (target, other) in [
+            (crate::keystone::FULLSIZE_TARGET, crate::keystone::TKL_TARGET),
+            (crate::keystone::TKL_TARGET, crate::keystone::FULLSIZE_TARGET),
+        ] {
+            let layout = Layout {
+                target,
+                application: BOARD_LAYOUT.application.start..crate::keystone::APP_END as u32,
+                stack: BOARD_LAYOUT.stack.clone(),
+            };
+            let other_layout = Layout {
+                target: other,
+                application: layout.application.clone(),
+                stack: layout.stack.clone(),
+            };
+            let data = image(layout.stack.end, layout.application.start + 9);
+            let (key, wire) = sign(&data, layout.target, 2, layout.application.start);
+            let manifest = Manifest::authenticate(&wire, &key, &layout, 0).unwrap();
+            let mut verifier = manifest.verifier();
+            verifier.update(&data).unwrap();
+            assert!(verifier.finish(&layout).is_ok());
+            assert_eq!(
+                Manifest::authenticate(&wire, &key, &other_layout, 0).unwrap_err(),
+                Error::Target
+            );
+            assert_eq!(
+                Manifest::authenticate(&wire, &key, &BOARD_LAYOUT, 0).unwrap_err(),
+                Error::Target
+            );
+            static OVERSIZE: [u8; crate::keystone::APP_END - 0x0040_4000 + 1] =
+                [0; crate::keystone::APP_END - 0x0040_4000 + 1];
+            let (key, wire) = sign(&OVERSIZE, layout.target, 2, layout.application.start);
+            assert_eq!(
+                Manifest::authenticate(&wire, &key, &layout, 0).unwrap_err(),
+                Error::Bounds
+            );
+        }
+    }
+
+    #[test]
     fn kira_fixture_passes_only_the_matching_board_and_public_key() {
         mod kira {
             include!("../boards/sam4s8b/src/fixture.rs");
@@ -754,3 +794,7 @@ mod tests {
 #[cfg(test)]
 #[path = "../boards/sam4s/gemini.rs"]
 mod gemini;
+
+#[cfg(test)]
+#[path = "../boards/sam4s/keystone.rs"]
+mod keystone;
