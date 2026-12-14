@@ -1,6 +1,6 @@
 # Kiibohd bootloader
 
-[Flash or migrate a Kira](docs/kira-flashing.md) · [Build and qualify the Gemini bootloader](docs/gemini-flashing.md) · [MK20 development recovery](docs/mk20-recovery.md)
+[Flash or migrate a Kira](docs/kira-flashing.md) · [Build and qualify the Gemini bootloader](docs/gemini-flashing.md) · [Build and qualify the Keystone bootloaders](docs/keystone-flashing.md) · [MK20 development recovery](docs/mk20-recovery.md)
 
 Rust firmware-update and boot-verification core for Kiibohd SAM4S and MK20
 keyboards. The current crate builds without an allocator or standard library
@@ -24,6 +24,7 @@ below lists the keyboard targets for this Rust bootloader project.
 | --- | --- | --- | --- |
 | Kira (ATSAM4S8B) | [Kira build](https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash) | [Kira bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/kira.bash) | Signed DFU streams into one 472 KiB application slot and verifies flash readback before committing. The loader fits the 16 KiB boot region and requires an explicit signing key. |
 | Gemini Dusk/Dawn (ATSAM4S8B) | [Gemini build](https://github.com/kiibohd/controller/blob/master/Keyboards/geminiduskdawn.bash) | [Gemini bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/geminiduskdawn.bash) | Signed DFU uses a 464 KiB application slot and preserves both firmware settings regions. The 16 KiB build includes both USB connectors and Esc recovery. Hardware qualification is pending. |
+| Keystone Fullsize and TKL (ATSAM4S8B) | [Keystone firmware](https://github.com/kiibohd/kiibohd-firmware/tree/main/inputclub/keyboards/keystone) | [Keystone bootloader guide](docs/keystone-flashing.md) | Signed DFU builds for Fullsize (`308f:0026`, `KSFS`) and TKL (`308f:0028`, `KSTK`) with a 464 KiB application slot, preserved RTIC/RMK settings regions, and idle-HIGH Hall strobe / PA15 SDB / PA16 solenoid safety init. Hardware qualification is pending. |
 | K-Type (MK20DX256VLH7) | [K-Type build](https://github.com/kiibohd/controller/blob/master/Keyboards/k-type.bash) | [K-Type bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/ktype.bash) | An 8 KiB USB DFU development loader builds. Keyboard qualification is pending. |
 | Infinity 60% and Infinity 60% LED (MK20DX128VLF5) | [Infinity build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity.bash), [Infinity LED build](https://github.com/kiibohd/controller/blob/master/Keyboards/infinity_led.bash) | [Infinity bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity.bash), [Infinity LED bootloader build](https://github.com/kiibohd/controller/blob/master/Bootloader/Builds/infinity_led.bash) | The 8 KiB development loader requires a matching application offset. The historical 4 KiB layout is pending. |
 

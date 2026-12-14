@@ -79,6 +79,16 @@ jobs:
             manifest: boards/sam4s8b/Cargo.toml
             flags: '--features flash-gemini'
             key_env: KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY
+          - binary: sam4s8b-dfu
+            artifact: keystone-fs-sam4s8b-flash-link-test
+            manifest: boards/sam4s8b/Cargo.toml
+            flags: '--features flash-keystone-fs'
+            key_env: KIIBOHD_KEYSTONE_FS_SIGNING_PUBLIC_KEY
+          - binary: sam4s8b-dfu
+            artifact: keystone-tkl-sam4s8b-flash-link-test
+            manifest: boards/sam4s8b/Cargo.toml
+            flags: '--features flash-keystone-tkl'
+            key_env: KIIBOHD_KEYSTONE_TKL_SIGNING_PUBLIC_KEY
           - binary: kira-sam4s8b-install
             manifest: boards/sam4s8b/Cargo.toml
             flags: '--features install-smoke'
@@ -172,6 +182,44 @@ jobs:
           arm-none-eabi-objcopy -O binary target/release-gemini/thumbv7em-none-eabi/release/sam4s8b-dfu release/bootloader-gemini-sam4s8b.bin
           test "$(wc -c < release/bootloader-gemini-sam4s8b.bin)" -le 16384
           cp "$KIIBOHD_GEMINI_SIGNING_PUBLIC_KEY" release/gemini-release.sec1
+      - name: Compile Keystone Fullsize with the release public key
+        if: vars.KEYSTONE_FS_RELEASE_PUBLIC_KEY_HEX != ''
+        env:
+          RELEASE_PUBLIC_KEY: ${{ vars.KEYSTONE_FS_RELEASE_PUBLIC_KEY_HEX }}
+          KIIBOHD_KEYSTONE_FS_SIGNING_PUBLIC_KEY: ${{ runner.temp }}/keystone-fs-release.sec1
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          key = bytes.fromhex(os.environ["RELEASE_PUBLIC_KEY"])
+          if len(key) != 65 or key[0] != 4:
+              raise SystemExit("Configure KEYSTONE_FS_RELEASE_PUBLIC_KEY_HEX with an uncompressed P-256 public point.")
+          Path(os.environ["KIIBOHD_KEYSTONE_FS_SIGNING_PUBLIC_KEY"]).write_bytes(key)
+          PY
+          cargo build --locked --release --target thumbv7em-none-eabi --target-dir target/release-keystone-fs \
+            --manifest-path boards/sam4s8b/Cargo.toml --features flash-keystone-fs --bin sam4s8b-dfu
+          arm-none-eabi-objcopy -O binary target/release-keystone-fs/thumbv7em-none-eabi/release/sam4s8b-dfu release/bootloader-keystone-fs-sam4s8b.bin
+          test "$(wc -c < release/bootloader-keystone-fs-sam4s8b.bin)" -le 16384
+          cp "$KIIBOHD_KEYSTONE_FS_SIGNING_PUBLIC_KEY" release/keystone-fs-release.sec1
+      - name: Compile Keystone TKL with the release public key
+        if: vars.KEYSTONE_TKL_RELEASE_PUBLIC_KEY_HEX != ''
+        env:
+          RELEASE_PUBLIC_KEY: ${{ vars.KEYSTONE_TKL_RELEASE_PUBLIC_KEY_HEX }}
+          KIIBOHD_KEYSTONE_TKL_SIGNING_PUBLIC_KEY: ${{ runner.temp }}/keystone-tkl-release.sec1
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          key = bytes.fromhex(os.environ["RELEASE_PUBLIC_KEY"])
+          if len(key) != 65 or key[0] != 4:
+              raise SystemExit("Configure KEYSTONE_TKL_RELEASE_PUBLIC_KEY_HEX with an uncompressed P-256 public point.")
+          Path(os.environ["KIIBOHD_KEYSTONE_TKL_SIGNING_PUBLIC_KEY"]).write_bytes(key)
+          PY
+          cargo build --locked --release --target thumbv7em-none-eabi --target-dir target/release-keystone-tkl \
+            --manifest-path boards/sam4s8b/Cargo.toml --features flash-keystone-tkl --bin sam4s8b-dfu
+          arm-none-eabi-objcopy -O binary target/release-keystone-tkl/thumbv7em-none-eabi/release/sam4s8b-dfu release/bootloader-keystone-tkl-sam4s8b.bin
+          test "$(wc -c < release/bootloader-keystone-tkl-sam4s8b.bin)" -le 16384
+          cp "$KIIBOHD_KEYSTONE_TKL_SIGNING_PUBLIC_KEY" release/keystone-tkl-release.sec1
       - name: Publish deployable bootloader
         env:
           GH_TOKEN: ${{ github.token }}
@@ -182,6 +230,12 @@ jobs:
           assets=(bootloader-kira-sam4s8b.bin kira-release.sec1 flash-kira.py)
           if [[ -f bootloader-gemini-sam4s8b.bin ]]; then
             assets+=(bootloader-gemini-sam4s8b.bin gemini-release.sec1)
+          fi
+          if [[ -f bootloader-keystone-fs-sam4s8b.bin ]]; then
+            assets+=(bootloader-keystone-fs-sam4s8b.bin keystone-fs-release.sec1)
+          fi
+          if [[ -f bootloader-keystone-tkl-sam4s8b.bin ]]; then
+            assets+=(bootloader-keystone-tkl-sam4s8b.bin keystone-tkl-release.sec1)
           fi
           sha256sum "${assets[@]}" > SHA256SUMS
           if gh release view "$TAG" >/dev/null 2>&1; then
